@@ -8,7 +8,9 @@ on:
 jobs:
   build:
     name: iOS IPA (GitHub-hosted macOS)
-    runs-on: macos-15-intel
+    # The launcher uses iOS 26 SDK APIs (e.g. UIBarButtonItem.sharesBackground),
+    # so build on the macOS 26 image (Xcode 26). Intel/Xcode 16.4 fails on those.
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - name: Checkout repository
