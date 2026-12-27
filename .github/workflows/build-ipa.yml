@@ -23,14 +23,24 @@ jobs:
 
       - name: Install dependencies
         run: |
-          # Intel macOS runners are Homebrew Tier 3 (no bottles). Keep brew from
-          # rebuilding/upgrading preinstalled deps (openssl@3 source build took
-          # 8 min and its link step clashed with the prelinked openssl@1.1).
           export HOMEBREW_NO_AUTO_UPDATE=1
-          export HOMEBREW_NO_INSTALL_UPGRADE=1
-          export HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1
+          export HOMEBREW_NO_INSTALL_CLEANUP=1
+          # Intel macOS runners are Homebrew Tier 3 (no bottles): brew rebuilds
+          # openssl@3 from source and its link step clashes with the prelinked
+          # openssl@1.1, failing the command even though make/ldid install fine.
+          # Tolerate that, then verify the binaries we actually need.
           brew unlink openssl@1.1 2>/dev/null || true
-          brew install make ldid
+          brew install make ldid || true
+          if ! command -v ldid >/dev/null 2>&1; then
+            export LIBRARY_PATH="$(brew --prefix openssl@3)/lib"
+            export CPATH="$(brew --prefix openssl@3)/include"
+            brew install --ignore-dependencies libplist || true
+            export LIBRARY_PATH="$(brew --prefix libplist)/lib:$LIBRARY_PATH"
+            export CPATH="$(brew --prefix libplist)/include:$CPATH"
+            brew install --ignore-dependencies ldid
+          fi
+          test -x "$(brew --prefix make)/bin/gmake"
+          command -v ldid
           echo "$(brew --prefix make)/bin" >> "$GITHUB_PATH"
           brew install --cask zulu@8
           /usr/libexec/java_home -v 1.8
