@@ -164,6 +164,18 @@
               @"pickKeys": self.rendererKeys,
               @"pickList": self.rendererList
             },
+            @{@"key": @"graphics_api",
+              @"hasDetail": @YES,
+              @"icon": @"square.stack.3d.up",
+              @"type": self.typePickField,
+              @"enableCondition": whenNotInGame,
+              @"pickKeys": @[@"auto", @"opengl", @"vulkan"],
+              @"pickList": @[
+                  localize(@"preference.title.graphics_api.auto", nil),
+                  localize(@"preference.title.graphics_api.opengl", nil),
+                  localize(@"preference.title.graphics_api.vulkan", nil)
+              ]
+            },
             @{@"key": @"resolution",
               @"hasDetail": @YES,
               @"icon": @"viewfinder",
