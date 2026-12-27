@@ -23,6 +23,13 @@ jobs:
 
       - name: Install dependencies
         run: |
+          # Intel macOS runners are Homebrew Tier 3 (no bottles). Keep brew from
+          # rebuilding/upgrading preinstalled deps (openssl@3 source build took
+          # 8 min and its link step clashed with the prelinked openssl@1.1).
+          export HOMEBREW_NO_AUTO_UPDATE=1
+          export HOMEBREW_NO_INSTALL_UPGRADE=1
+          export HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1
+          brew unlink openssl@1.1 2>/dev/null || true
           brew install make ldid
           echo "$(brew --prefix make)/bin" >> "$GITHUB_PATH"
           brew install --cask zulu@8
