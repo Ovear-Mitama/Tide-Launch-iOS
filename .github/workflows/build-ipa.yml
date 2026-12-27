@@ -23,7 +23,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          brew install gmake ldid
+          brew install make ldid
+          echo "$(brew --prefix make)/bin" >> "$GITHUB_PATH"
           brew install --cask zulu@8
           /usr/libexec/java_home -v 1.8
 
@@ -31,7 +32,7 @@ jobs:
         env:
           SLIMMED: "1"
         run: |
-          export PATH="/opt/homebrew/bin:$PATH"
+          export PATH="$(brew --prefix)/bin:$PATH"
           gmake -j$(sysctl -n hw.ncpu) dsym package PLATFORM=2 RELEASE=1
           gmake -j$(sysctl -n hw.ncpu) dsym package PLATFORM=2 RELEASE=1 TROLLSTORE_JIT_ENT=1
 
