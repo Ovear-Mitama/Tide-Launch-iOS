@@ -13,13 +13,13 @@
 
     NSString *projectType = searchFilters[@"projectType"];
     if (![projectType length]) {
-        projectType = searchFilters[@"isModpack"].boolValue ? @"modpack" : @"mod";
+        projectType = [searchFilters[@"isModpack"] boolValue] ? @"modpack" : @"mod";
     }
 
     NSMutableString *facetString = [NSMutableString new];
     [facetString appendString:@"["];
     [facetString appendFormat:@"[\"project_type:%@\"]", projectType];
-    if (searchFilters[@"mcVersion"].length > 0) {
+    if ([searchFilters[@"mcVersion"] length] > 0) {
         [facetString appendFormat:@",[\"versions:%@\"]", searchFilters[@"mcVersion"]];
     }
     [facetString appendString:@"]"];

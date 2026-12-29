@@ -92,7 +92,8 @@
         NSString *type = v[@"type"];
         if (self.typeFilter == 1 && ![type isEqualToString:@"release"]) continue;
         if (self.typeFilter == 2 && ![type isEqualToString:@"snapshot"]) continue;
-        if (query.length && ![v[@"id"].lowercaseString containsString:query]) continue;
+        NSString *versionId = v[@"id"];
+        if (query.length && ![[versionId lowercaseString] containsString:query]) continue;
         [result addObject:v];
     }
     self.filteredVersions = result;
