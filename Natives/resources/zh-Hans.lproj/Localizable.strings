@@ -14,6 +14,8 @@
 
 // The play button
 "Play" = "启动游戏";
+"Details" = "详情";
+"Warning" = "警告";
 
 // Version categories
 "Installed" = "已安装";
@@ -117,7 +119,7 @@
 
 "preference.section.general" = "启动器基础设置";
 "preference.section.video" = "视频设置";
-"preference.section.footer.video" = "自动渲染器允许 Amethyst 选择基于 Minecraft 版本的最佳选项。减少分辨率降低GPU 工作量以提高性能。";
+"preference.section.footer.video" = "自动渲染器允许 Amethyst 选择基于 Minecraft 版本的最佳选项。减少分辨率降低GPU 工作量以提高性能。图形 API 可为 Minecraft 26.2+ 选择 OpenGL 或 Vulkan。";
 "preference.section.control" = "自定义控制键";
 "preference.section.debug" = "UI设置";
 "preference.section.footer.debug" = "除了调试外，这些设置可能对自定义控件有用。您可能需要重新启动启动器才能使更改生效。";
@@ -165,14 +167,23 @@
 "preference.title.renderer.release.auto" = "自动";
 "preference.title.renderer.release.gl4es" = "holy gl4es";
 "preference.title.renderer.release.angle" = "ANGLE";
+"preference.title.renderer.release.mg" = "MobileGlues";
 "preference.title.renderer.release.zink" = "Zink";
 
 "preference.title.renderer.debug.auto" = "自动：gl4es 或 ANGLE";
 "preference.title.renderer.debug.gl4es" = "gl4es 1.1.4 - OpenGL版本2.1";
 "preference.title.renderer.debug.angle" = "ANGLE（仅支持1.17+）- exports OpenGL 版本 3.2";
+"preference.title.renderer.debug.mg" = "MobileGlues（仅支持1.17+）- 导出 OpenGL 4.0，实验性";
 "preference.title.renderer.debug.zink" = "Zink（Mesa 21.0）- exports OpenGL 版本 4.1";
 
 "preference.detail.renderer" = "更改使用的 OpenGL 渲染器";
+
+"preference.title.graphics_api" = "图形 API";
+"preference.detail.graphics_api" = "为 Minecraft 26.2 及更新版本选择图形后端。Vulkan 通过 MoltenVK 运行，尚属实验性功能；旧版本始终使用 OpenGL。";
+"preference.title.graphics_api.auto" = "自动（游戏默认）";
+"preference.title.graphics_api.opengl" = "OpenGL";
+"preference.title.graphics_api.vulkan" = "Vulkan（实验性）";
+"graphics_api.warn.unsupported" = "Vulkan 需要 Minecraft 26.2 或更新版本。此版本将改用 OpenGL 启动。";
 
 "preference.title.resolution" = "分辨率缩放 (%)";
 "preference.detail.resolution" = "降低分辨率可能会提升FPS。默认分辨率为屏幕的分辨率";

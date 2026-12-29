@@ -227,6 +227,11 @@ int launchJVM(NSString *username, id launchTarget, int width, int height, int mi
 
     // Setup options.txt
     [MinecraftOptionUtils setupOptionsAtGameDir:gameDir];
+    // Apply the graphics API preference (Minecraft 26.2+ "preferredGraphicsBackend")
+    if (!launchJar) {
+        [MinecraftOptionUtils setupGraphicsAPIAtGameDir:gameDir
+                                              versionId:PLProfiles.current.selectedProfile[@"lastVersionId"]];
+    }
     
     int margc = -1;
     const char *margv[1000];
