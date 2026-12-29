@@ -9,8 +9,10 @@ jobs:
   build:
     name: iOS IPA (GitHub-hosted macOS)
     # The launcher uses iOS 26 SDK APIs (e.g. UIBarButtonItem.sharesBackground),
-    # so build on the macOS 26 image (Xcode 26). Intel/Xcode 16.4 fails on those.
-    runs-on: macos-26
+    # so build with Xcode 26 (iOS 26 SDK). Use the Intel macOS 26 image: it ships
+    # Xcode 26.4, while the arm64 (macos-26) pool is capacity-constrained and keeps
+    # cancelling jobs before a hosted runner is ever acquired.
+    runs-on: macos-26-intel
     timeout-minutes: 90
     steps:
       - name: Checkout repository
@@ -19,6 +21,9 @@ jobs:
       - name: Show toolchain
         run: |
           sw_vers
+          # Pin Xcode 26 (iOS 26 SDK) regardless of the image default.
+          XC="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-path
           cmake --version | head -1
