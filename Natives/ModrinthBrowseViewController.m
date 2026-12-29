@@ -3,7 +3,7 @@
 #import "UIKit+AFNetworking.h"
 #import "LauncherNavigationController.h"
 #import "LauncherMenuViewController.h"
-#import "modpack/ModrinthAPI.h"
+#import "installer/modpack/ModrinthAPI.h"
 #import "LauncherTheme.h"
 #import "ios_uikit_bridge.h"
 #import "utils.h"
