@@ -143,6 +143,7 @@ add_executable(AngelAuraAmethyst
   DownloadProgressViewController.m
   FileListViewController.m
   GameSurfaceView.m
+  LauncherTheme.m
   JavaGUIViewController.m
   LauncherMenuViewController.m
   LauncherNavigationController.m

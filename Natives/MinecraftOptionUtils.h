@@ -7,6 +7,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic) NSString *optionsPath;
 
 + (void)setupOptionsAtGameDir:(NSString *)gameDir;
+// Applies the "video.graphics_api" preference (auto/opengl/vulkan) to options.txt.
+// Minecraft 26.2+ understands "preferredGraphicsBackend"; older versions are left untouched.
++ (void)setupGraphicsAPIAtGameDir:(NSString *)gameDir versionId:(nullable NSString *)versionId;
 + (instancetype)sharedInstance;
 
 - (void)loadFromPath:(NSString *)optionsPath;

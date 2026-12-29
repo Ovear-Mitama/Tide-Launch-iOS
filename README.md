@@ -12,7 +12,17 @@ Amethyst is a Minecraft: Java Edition launcher for Android, iOS, and iPadOS, bas
 * Includes customizable on-screen controls, keyboard and mouse support, and game controller support.
 * Optimized for jailbroken and TrollStore devices to enable better capabilities.
 * Microsoft account and demo mode support for logging into Minecraft.
+* Experimental Vulkan backend (via MoltenVK) for Minecraft 26.2 and newer, selectable in Settings → Video → Graphics API.
+* Refreshed launcher UI: blue accent theme, highlighted sidebar selection, and a prominent "Launch Game" button.
 * ...and much more!
+
+### Graphics API (Minecraft 26.2+)
+Minecraft 26.2 switched to a new graphics interface. This fork lets you choose the backend under **Settings → Video → Graphics API**:
+- **Auto (Game Default)** — leave the game's choice untouched.
+- **OpenGL** — force the legacy OpenGL backend (`preferredGraphicsBackend:opengl` in `options.txt`).
+- **Vulkan (Experimental)** — force Vulkan through MoltenVK (`preferredGraphicsBackend:vulkan`). Requires Minecraft 26.2 or newer; older versions fall back to OpenGL with a warning.
+
+The setting is written to the instance's `options.txt` at launch and works with modded profiles (the base version is resolved through `inheritsFrom`).
 
 This repository contains the code for our iOS and iPadOS port of Amethyst. Looking for [Android?](https://github.com/AngelAuraMC/Amethyst-Android)
 

@@ -13,8 +13,9 @@
 "game.title.exit_code" = "Game exited with code %d";
 
 // The play button
-"Play" = "Play";
+"Play" = "Launch Game";
 "Details" = "Details";
+"Warning" = "Warning";
 
 // Version categories
 "Installed" = "Installed";
@@ -133,7 +134,7 @@
 
 "preference.section.general" = "General Settings";
 "preference.section.video" = "Video and Audio Settings";
-"preference.section.footer.video" = "Auto renderer allows Amethyst to choose the best option based on Minecraft version. Decreasing resolution reduces GPU workload for better performance.";
+"preference.section.footer.video" = "Auto renderer allows Amethyst to choose the best option based on Minecraft version. Decreasing resolution reduces GPU workload for better performance. Graphics API selects OpenGL or Vulkan for Minecraft 26.2+.";
 "preference.section.control" = "Control customization";
 "preference.section.debug" = "UI Debugging settings";
 "preference.section.footer.debug" = "You may need to restart the launcher for changes to take effect.";
@@ -187,6 +188,13 @@
 "preference.title.renderer.debug.zink" = "Zink (Mesa 21.0) - exports OpenGL 4.1";
 
 "preference.detail.renderer" = "Change the OpenGL render engine to use. Zink is temporarily disabled on iOS 16 and later to diagnose issues.";
+
+"preference.title.graphics_api" = "Graphics API";
+"preference.detail.graphics_api" = "Choose the graphics backend for Minecraft 26.2 and newer. Vulkan runs through MoltenVK and is experimental; older versions always use OpenGL.";
+"preference.title.graphics_api.auto" = "Auto (Game Default)";
+"preference.title.graphics_api.opengl" = "OpenGL";
+"preference.title.graphics_api.vulkan" = "Vulkan (Experimental)";
+"graphics_api.warn.unsupported" = "Vulkan requires Minecraft 26.2 or newer. This version will launch with OpenGL instead.";
 
 "preference.title.resolution" = "Resolution (%)";
 "preference.detail.resolution" = "Allows you to decrease the game resolution.";
