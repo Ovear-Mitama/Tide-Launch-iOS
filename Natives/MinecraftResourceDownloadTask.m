@@ -1,5 +1,7 @@
 #include <CommonCrypto/CommonDigest.h>
 
+#import <objc/runtime.h>
+
 #import "authenticator/BaseAuthenticator.h"
 #import "installer/modpack/ModpackAPI.h"
 #import "AFNetworking.h"
@@ -9,6 +11,11 @@
 #import "MinecraftResourceUtils.h"
 #import "ios_uikit_bridge.h"
 #import "utils.h"
+
+// KVO context for pumping a file's progress from a retry download task.
+static void *PLDownloadBytesContext = &PLDownloadBytesContext;
+// Number of times a failed file download is retried before giving up.
+static const NSInteger PLDownloadMaxRetry = 3;
 
 @interface MinecraftResourceDownloadTask ()
 @property AFURLSessionManager* manager;
@@ -21,6 +28,11 @@
     // TODO: implement background download
     NSURLSessionConfiguration *configuration = [NSURLSessionConfiguration defaultSessionConfiguration];
     configuration.timeoutIntervalForRequest = 86400;
+    // Multi-threaded download: raise the per-host connection limit so many files
+    // (assets/libraries) download concurrently. Configurable in Settings.
+    NSInteger threads = getPrefInt(@"download.thread_count");
+    if (threads < 1) threads = 64;
+    configuration.HTTPMaximumConnectionsPerHost = threads;
     //backgroundSessionConfigurationWithIdentifier:@"net.kdt.pojavlauncher.downloadtask"];
     self.manager = [[AFURLSessionManager alloc] initWithSessionConfiguration:configuration];
     self.fileList = [NSMutableArray new];
@@ -41,54 +53,115 @@
 
     NSString *name = altName ?: path.lastPathComponent;
     NSURLRequest *request = [NSURLRequest requestWithURL:[NSURL URLWithString:url]];
-    __block NSProgress *progress;
-    __block NSURLSessionDownloadTask *task = [self.manager downloadTaskWithRequest:request progress:nil
+
+    // Everything a download attempt needs, so a failed attempt can be restarted
+    // with a brand-new task while keeping the SAME per-file progress object.
+    NSMutableDictionary *ctx = [NSMutableDictionary dictionary];
+    ctx[@"request"] = request;
+    ctx[@"size"] = @(size);
+    ctx[@"sha"] = sha ?: @"";
+    ctx[@"name"] = name;
+    ctx[@"altName"] = altName ?: @"";
+    ctx[@"path"] = path;
+    ctx[@"attempt"] = @0;
+    ctx[@"registered"] = @NO;
+    if (success) ctx[@"success"] = success;
+
+    return [self pl_startAttempt:ctx];
+}
+
+// Registers a file's progress with the aggregate progress exactly once. The
+// manager's downloadProgressForTask object is kept as the (stable) child so the
+// per-file progress list and retry pumping stay consistent.
+- (void)pl_registerProgress:(NSMutableDictionary *)ctx task:(NSURLSessionDownloadTask *)task size:(NSInteger)size {
+    if ([ctx[@"registered"] boolValue]) return;
+    ctx[@"registered"] = @YES;
+    NSProgress *progress = [self.manager downloadProgressForTask:task];
+    ctx[@"progress"] = progress;
+    NSUInteger fileSize = size > 0 ? size : 1;
+    progress.kind = NSProgressKindFile;
+    if (size > 0) progress.totalUnitCount = fileSize;
+    [self.progressList addObject:progress];
+    [self.progress addChild:progress withPendingUnitCount:fileSize];
+    self.progress.totalUnitCount += fileSize;
+    self.textProgress.totalUnitCount = self.progress.totalUnitCount;
+    [self.fileList addObject:ctx[@"name"]];
+}
+
+// Starts (or restarts) one download attempt. On a transient failure it retries up
+// to PLDownloadMaxRetry times with a fresh task, pumping the original per-file
+// progress from the new task's received-byte count so overall progress is stable.
+- (NSURLSessionDownloadTask *)pl_startAttempt:(NSMutableDictionary *)ctx {
+    NSInteger attempt = [ctx[@"attempt"] integerValue] + 1;
+    ctx[@"attempt"] = @(attempt);
+    NSString *name = ctx[@"name"];
+    NSString *path = ctx[@"path"];
+    NSString *sha = ctx[@"sha"];
+    NSString *altName = [ctx[@"altName"] length] ? ctx[@"altName"] : nil;
+    NSUInteger size = [ctx[@"size"] unsignedLongValue];
+    NSURLRequest *request = ctx[@"request"];
+    void (^success)(void) = ctx[@"success"];
+    __weak typeof(self) weakSelf = self;
+    __block NSURLSessionDownloadTask *task;
+    task = [self.manager downloadTaskWithRequest:request progress:nil
     destination:^NSURL * _Nonnull(NSURL * _Nonnull targetPath, NSURLResponse * _Nonnull response) {
-        NSLog(@"[MCDL] Downloading %@", name);
-        progress = [self.manager downloadProgressForTask:task];
-        if (!size && task) {
-            [self addDownloadTaskToProgress:task size:response.expectedContentLength];
-            [self.fileList addObject:name];
+        NSLog(@"[MCDL] Downloading %@ (attempt %ld)", name, (long)attempt);
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf && !size) {
+            [strongSelf pl_registerProgress:ctx task:task size:response.expectedContentLength];
         }
         [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
         [NSFileManager.defaultManager removeItemAtPath:path error:nil];
         return [NSURL fileURLWithPath:path];
     } completionHandler:^(NSURLResponse * _Nonnull response, NSURL * _Nullable filePath, NSError * _Nullable error) {
-        if (self.progress.cancelled) {
+        typeof(self) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        if (attempt > 1) {
+            @try { [task removeObserver:strongSelf forKeyPath:@"countOfBytesReceived" context:PLDownloadBytesContext]; } @catch (id e) {}
+        }
+        if (strongSelf.progress.cancelled) {
             // Ignore any further errors
-        } else if (error != nil) {
-            [self finishDownloadWithError:error file:name];
-        } else if (![self checkSHA:sha forFile:path altName:altName]) {
-            [self finishDownloadWithErrorString:[NSString stringWithFormat:@"Failed to verify file %@: SHA1 mismatch", path.lastPathComponent]];
+        } else if (error != nil || ![strongSelf checkSHA:sha forFile:path altName:altName]) {
+            if (attempt <= PLDownloadMaxRetry) {
+                NSLog(@"[MCDL] Retry %ld/%ld for %@", (long)attempt, (long)PLDownloadMaxRetry, name);
+                NSURLSessionDownloadTask *retryTask = [strongSelf pl_startAttempt:ctx];
+                if (retryTask) {
+                    objc_setAssociatedObject(retryTask, @"pumpProgress", ctx[@"progress"], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    [retryTask addObserver:strongSelf forKeyPath:@"countOfBytesReceived" options:0 context:PLDownloadBytesContext];
+                    [retryTask resume];
+                }
+                return;
+            }
+            if (error != nil) {
+                [strongSelf finishDownloadWithError:error file:name];
+            } else {
+                [strongSelf finishDownloadWithErrorString:[NSString stringWithFormat:@"Failed to verify file %@: SHA1 mismatch", path.lastPathComponent]];
+            }
         } else {
+            NSProgress *progress = ctx[@"progress"];
             progress.totalUnitCount = progress.completedUnitCount;
             if (success) success();
         }
     }];
 
     if (size && task) {
-        [self addDownloadTaskToProgress:task size:size];
-        [self.fileList addObject:name];
+        [self pl_registerProgress:ctx task:task size:size];
     }
-
     return task;
+}
+
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if (context == PLDownloadBytesContext) {
+        NSURLSessionDownloadTask *task = object;
+        NSProgress *progress = objc_getAssociatedObject(task, @"pumpProgress");
+        progress.completedUnitCount = task.countOfBytesReceived;
+    } else {
+        [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+    }
 }
 
 - (NSURLSessionDownloadTask *)createDownloadTask:(NSString *)url size:(NSUInteger)size sha:(NSString *)sha altName:(NSString *)altName toPath:(NSString *)path {
     return [self createDownloadTask:url size:size sha:sha altName:altName toPath:path success:nil];
-}
-
-- (void)addDownloadTaskToProgress:(NSURLSessionDownloadTask *)task size:(NSInteger)size {
-    NSProgress *progress = [self.manager downloadProgressForTask:task];
-    NSUInteger fileSize = size>0 ? size : 1;
-    progress.kind = NSProgressKindFile;
-    if (size > 0) {
-        progress.totalUnitCount = fileSize;
-    }
-    [self.progressList addObject:progress];
-    [self.progress addChild:progress withPendingUnitCount:fileSize];
-    self.progress.totalUnitCount += fileSize;
-    self.textProgress.totalUnitCount = self.progress.totalUnitCount;
 }
 
 - (void)downloadVersionMetadata:(NSDictionary *)version success:(void (^)())success {
@@ -279,6 +352,25 @@
         NSString *path = [NSString stringWithFormat:@"%s/custom_gamedir/%@", getenv("GAME_DIR"), name];
         [api downloader:self submitDownloadTasksFromPackage:packagePath toPath:path];
     }];
+    [task resume];
+}
+
+// Downloads a single file (e.g. a Modrinth mod / resource pack / shader) into a
+// target path, with its own aggregate progress. Used by the download center.
+- (void)downloadSingleFile:(NSString *)url size:(NSUInteger)size sha:(NSString *)sha name:(NSString *)name toPath:(NSString *)path {
+    [self prepareForDownload];
+    NSURLSessionDownloadTask *task = [self createDownloadTask:url size:size sha:sha altName:name toPath:path success:nil];
+    // Drop the 1 byte pushed by prepareForDownload.
+    self.progress.totalUnitCount--;
+    self.textProgress.totalUnitCount--;
+    if (self.progress.totalUnitCount <= 0) {
+        // Nothing to download (file already present): mark finished.
+        self.progress.totalUnitCount = 1;
+        self.progress.completedUnitCount = 1;
+        self.textProgress.totalUnitCount = 1;
+        self.textProgress.completedUnitCount = 1;
+        return;
+    }
     [task resume];
 }
 

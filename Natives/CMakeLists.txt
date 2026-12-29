@@ -140,9 +140,11 @@ add_executable(AngelAuraAmethyst
   AppDelegate.m
   CustomControlsViewController.m
   CustomControlsViewController+UndoManager.m
+  DownloadCenterViewController.m
   DownloadProgressViewController.m
   FileListViewController.m
   GameSurfaceView.m
+  GameVersionDownloadViewController.m
   LauncherTheme.m
   JavaGUIViewController.m
   LauncherMenuViewController.m
@@ -159,6 +161,7 @@ add_executable(AngelAuraAmethyst
   MinecraftOptionUtils.m
   MinecraftResourceDownloadTask.m
   MinecraftResourceUtils.m
+  ModrinthBrowseViewController.m
   PickTextField.m
   PLLogOutputView.m
   PLPickerView.m
@@ -176,6 +179,7 @@ add_executable(AngelAuraAmethyst
   input_bridge_v3.m
   ios_uikit_bridge.m
   utils.m
+  VersionManageViewController.m
 )
 
 if("${CMAKE_HOST_SYSTEM_NAME}" MATCHES "Linux|^GNU$|Android")

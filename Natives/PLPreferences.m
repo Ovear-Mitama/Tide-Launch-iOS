@@ -67,6 +67,9 @@
         @"internal": @{
             @"isolated": @NO,
             @"latest_version": [NSDictionary new]
+        }.mutableCopy,
+        @"download": @{
+            @"thread_count": @(64)
         }.mutableCopy
     }.mutableCopy;
 

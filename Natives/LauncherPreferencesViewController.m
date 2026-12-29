@@ -44,7 +44,7 @@
     self.hasDetail = YES;
     self.prefDetailVisible = self.navigationController == nil;
     
-    self.prefSections = @[@"general", @"video", @"control", @"java", @"debug"];
+    self.prefSections = @[@"general", @"video", @"control", @"java", @"debug", @"download"];
 
     self.rendererKeys = getRendererKeys(NO);
     self.rendererList = getRendererNames(NO);
@@ -412,6 +412,17 @@
                 @"hasDetail": @YES,
                 @"icon": @"textformat.abc.dottedunderline",
                 @"type": self.typeSwitch
+            }
+        ], @[
+            // Download settings
+            @{@"icon": @"arrow.down.circle"},
+            @{@"key": @"thread_count",
+                @"hasDetail": @YES,
+                @"icon": @"arrow.triangle.branch",
+                @"type": self.typeSlider,
+                @"min": @(1),
+                @"max": @(128),
+                @"enableCondition": whenNotInGame
             }
         ]
     ];

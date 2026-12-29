@@ -11,9 +11,14 @@
 - (NSMutableArray *)searchModWithFilters:(NSDictionary<NSString *, NSString *> *)searchFilters previousPageResult:(NSMutableArray *)modrinthSearchResult {
     int limit = 50;
 
+    NSString *projectType = searchFilters[@"projectType"];
+    if (![projectType length]) {
+        projectType = searchFilters[@"isModpack"].boolValue ? @"modpack" : @"mod";
+    }
+
     NSMutableString *facetString = [NSMutableString new];
     [facetString appendString:@"["];
-    [facetString appendFormat:@"[\"project_type:%@\"]", searchFilters[@"isModpack"].boolValue ? @"modpack" : @"mod"];
+    [facetString appendFormat:@"[\"project_type:%@\"]", projectType];
     if (searchFilters[@"mcVersion"].length > 0) {
         [facetString appendFormat:@",[\"versions:%@\"]", searchFilters[@"mcVersion"]];
     }
@@ -37,10 +42,12 @@
         [result addObject:@{
             @"apiSource": @(1), // Constant MODRINTH
             @"isModpack": @(isModpack),
+            @"projectType": hit[@"project_type"] ?: @"mod",
             @"id": hit[@"project_id"],
             @"title": hit[@"title"],
             @"description": hit[@"description"],
-            @"imageUrl": hit[@"icon_url"]
+            @"imageUrl": hit[@"icon_url"],
+            @"downloads": hit[@"downloads"] ?: @(0)
         }.mutableCopy];
     }
     self.reachedLastPage = result.count >= [response[@"total_hits"] unsignedLongValue];
@@ -57,12 +64,18 @@
     NSMutableArray<NSString *> *urls = [NSMutableArray new];
     NSMutableArray<NSString *> *hashes = [NSMutableArray new];
     NSMutableArray<NSString *> *sizes = [NSMutableArray new];
+    NSMutableArray<NSString *> *filenames = [NSMutableArray new];
     [response enumerateObjectsUsingBlock:
   ^(NSDictionary *version, NSUInteger i, BOOL *stop) {
+        // Prefer the primary file when a version ships several.
         NSDictionary *file = [version[@"files"] firstObject];
+        for (NSDictionary *f in version[@"files"]) {
+            if ([f[@"primary"] boolValue]) { file = f; break; }
+        }
         mcNames[i] = [version[@"game_versions"] firstObject];
         sizes[i] = file[@"size"];
         urls[i] = file[@"url"];
+        filenames[i] = file[@"filename"];
         NSDictionary *hashesMap = file[@"hashes"];
         hashes[i] = hashesMap[@"sha1"] ?: [NSNull null];
     }];
@@ -71,6 +84,7 @@
     item[@"versionSizes"] = sizes;
     item[@"versionUrls"] = urls;
     item[@"versionHashes"] = hashes;
+    item[@"versionFilenames"] = filenames;
     item[@"versionDetailsLoaded"] = @(YES);
 }
 

@@ -37,6 +37,8 @@ static void *ProgressObserverContext = &ProgressObserverContext;
 @property(nonatomic) UIButton* buttonInstall;
 @property(nonatomic) UIBarButtonItem* buttonInstallItem;
 @property(nonatomic) int profileSelectedAt;
+@property(nonatomic) BOOL installOnly;
+@property(nonatomic) NSString *installOnlySuccessMessage;
 
 @end
 
@@ -386,7 +388,14 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         [self.progressVC dismissModalViewControllerAnimated:NO];
 
         self.progressViewMain.observedProgress = nil;
-        if (self.task.metadata) {
+        if (self.installOnly) {
+            // Download center: install only, do not launch the game.
+            self.installOnly = NO;
+            [self reloadProfileList];
+            NSString *message = self.installOnlySuccessMessage ?: localize(@"download.install.success", nil);
+            self.installOnlySuccessMessage = nil;
+            showDialog(localize(@"download.install.success.title", nil), message);
+        } else if (self.task.metadata) {
             __block NSDictionary *metadata = self.task.metadata;
             [self invokeAfterJITEnabled:^{
                 UIKit_launchMinecraftSurfaceVC(self.view.window, metadata);
@@ -416,6 +425,80 @@ static void *ProgressObserverContext = &ProgressObserverContext;
             });
         };
         [self.task downloadModpackFromAPI:notification.object detail:userInfo[@"detail"] atIndex:[userInfo[@"index"] unsignedLongValue]];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.progressViewMain.observedProgress = self.task.progress;
+            [self.task.progress addObserver:self
+                forKeyPath:@"fractionCompleted"
+                options:NSKeyValueObservingOptionInitial
+                context:ProgressObserverContext];
+        });
+    });
+}
+
+#pragma mark - Download center (install only, no launch)
+
+- (void)installGameVersion:(NSDictionary *)version {
+    if (self.task) return; // a download is already in progress
+    if (BaseAuthenticator.current == nil) {
+        showDialog(localize(@"download.account.required.title", nil), localize(@"download.account.required", nil));
+        return;
+    }
+    self.installOnly = YES;
+    self.installOnlySuccessMessage = [NSString stringWithFormat:localize(@"download.install.version.success", nil), version[@"id"]];
+    [self setInteractionEnabled:NO forDownloading:YES];
+    self.task = [MinecraftResourceDownloadTask new];
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        __weak LauncherNavigationController *weakSelf = self;
+        self.task.handleError = ^{
+            dispatch_async(dispatch_get_main_queue(), ^{
+                weakSelf.installOnly = NO;
+                weakSelf.installOnlySuccessMessage = nil;
+                [weakSelf setInteractionEnabled:YES forDownloading:YES];
+                weakSelf.task = nil;
+                weakSelf.progressVC = nil;
+            });
+        };
+        [self.task downloadVersion:version];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.progressViewMain.observedProgress = self.task.progress;
+            [self.task.progress addObserver:self
+                forKeyPath:@"fractionCompleted"
+                options:NSKeyValueObservingOptionInitial
+                context:ProgressObserverContext];
+        });
+    });
+}
+
+- (void)installModrinthFile:(NSDictionary *)file toFolder:(NSString *)folder {
+    if (self.task) return;
+    if (BaseAuthenticator.current == nil) {
+        showDialog(localize(@"download.account.required.title", nil), localize(@"download.account.required", nil));
+        return;
+    }
+    NSString *filename = file[@"filename"];
+    if (![filename length]) return;
+    self.installOnly = YES;
+    self.installOnlySuccessMessage = [NSString stringWithFormat:localize(@"download.install.file.success", nil), filename];
+    NSString *destDir = [NSString stringWithFormat:@"%s/%@", getenv("GAME_DIR"), folder];
+    [NSFileManager.defaultManager createDirectoryAtPath:destDir withIntermediateDirectories:YES attributes:nil error:nil];
+    NSString *destPath = [destDir stringByAppendingPathComponent:filename];
+    NSString *url = file[@"url"];
+    NSString *sha = file[@"sha1"];
+    NSUInteger size = [file[@"size"] unsignedLongLongValue];
+    [self setInteractionEnabled:NO forDownloading:YES];
+    self.task = [MinecraftResourceDownloadTask new];
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        __weak LauncherNavigationController *weakSelf = self;
+        self.task.handleError = ^{
+            dispatch_async(dispatch_get_main_queue(), ^{
+                weakSelf.installOnly = NO;
+                weakSelf.installOnlySuccessMessage = nil;
+                [weakSelf setInteractionEnabled:YES forDownloading:YES];
+                weakSelf.task = nil;
+                weakSelf.progressVC = nil;
+            });
+        };
+        [self.task downloadSingleFile:url size:size sha:sha name:filename toPath:destPath];
         dispatch_async(dispatch_get_main_queue(), ^{
             self.progressViewMain.observedProgress = self.task.progress;
             [self.task.progress addObserver:self
