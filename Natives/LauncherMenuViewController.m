@@ -74,8 +74,7 @@
         self.avatarView = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"DefaultAccount"]];
         self.avatarView.contentMode = UIViewContentModeScaleAspectFill;
         self.avatarView.clipsToBounds = YES;
-        self.avatarView.layer.cornerRadius = 22;
-        self.avatarView.layer.cornerCurve = kCACornerCurveContinuous;
+        self.avatarView.layer.cornerRadius = 8;
         self.avatarView.backgroundColor = [LauncherTheme.accentColor colorWithAlphaComponent:0.12];
         [self addSubview:self.avatarView];
 
@@ -129,6 +128,7 @@
 @property(nonatomic) NSInteger profilesRowIndex;
 @property(nonatomic) NSInteger downloadRowIndex;
 @property(nonatomic, strong) PLSidebarHeaderView *sidebarHeader;
+@property(nonatomic, strong) NSString *avatarRequestURL;
 @end
 
 @implementation LauncherMenuViewController
@@ -354,8 +354,12 @@
         picURL = [pic stringByReplacingOccurrencesOfString:@"\\/" withString:@"/"];
     }
     [header.avatarView cancelImageDownloadTask];
-    if (picURL != nil) {
-        [header.avatarView setImageWithURL:[NSURL URLWithString:picURL] placeholderImage:[UIImage imageNamed:@"DefaultAccount"]];
+    NSURL *avatarURL = [LauncherTheme threeDHeadURLForAuthData:selected size:176];
+    if (avatarURL == nil && picURL.length > 0) {
+        avatarURL = [NSURL URLWithString:picURL];
+    }
+    if (avatarURL != nil) {
+        [header.avatarView setImageWithURL:avatarURL placeholderImage:[UIImage imageNamed:@"DefaultAccount"]];
     } else {
         header.avatarView.image = [UIImage imageNamed:@"DefaultAccount"];
     }
@@ -595,9 +599,8 @@
     }
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(diameter, diameter)];
     return [renderer imageWithActions:^(UIGraphicsImageRendererContext * _Nonnull context) {
-        CGContextRef c = context.CGContext;
-        CGContextAddEllipseInRect(c, CGRectMake(0, 0, diameter, diameter));
-        CGContextClip(c);
+        UIBezierPath *clipPath = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, diameter, diameter) cornerRadius:diameter * 0.22];
+        [clipPath addClip];
         CGSize imgSize = image.size;
         if (imgSize.width <= 0 || imgSize.height <= 0) {
             return;
@@ -623,6 +626,7 @@
         } else {
             [self.accountButton setAttributedTitle:(NSAttributedString *)@"" forState:UIControlStateNormal];
         }
+        self.avatarRequestURL = nil;
         [self.accountButton setImage:[self circularThumbnailFromImage:[UIImage imageNamed:@"DefaultAccount"] diameter:30] forState:UIControlStateNormal];
         [self.accountButton sizeToFit];
         [self.tableView reloadData];
@@ -669,28 +673,35 @@
         [self.accountButton setAttributedTitle:(NSAttributedString *)@"" forState:UIControlStateNormal];
     }
     
-    // Circular 30x30 avatar thumbnail for the top bar (placeholder first, then remote picture)
+    // Rounded-square avatar thumbnail for the top bar (3D head, gamerpic as fallback)
     NSString *pic = [selected[@"profilePicURL"] isKindOfClass:NSString.class] ? selected[@"profilePicURL"] : nil;
-    NSURL *url = pic.length > 0 ? [NSURL URLWithString:[pic stringByReplacingOccurrencesOfString:@"\\/" withString:@"/"]] : nil;
+    NSURL *url = [LauncherTheme threeDHeadURLForAuthData:selected size:120];
+    if (url == nil && pic.length > 0) {
+        url = [NSURL URLWithString:[pic stringByReplacingOccurrencesOfString:@"\\/" withString:@"/"]];
+    }
     UIImage *placeholder = [UIImage imageNamed:@"DefaultAccount"];
     [self.accountButton setImage:[self circularThumbnailFromImage:placeholder diameter:30] forState:UIControlStateNormal];
     if (url != nil) {
         NSString *accountName = selected[@"username"];
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            NSData *data = [NSData dataWithContentsOfURL:url];
-            UIImage *remoteImage = data.length > 0 ? [UIImage imageWithData:data] : nil;
-            if (remoteImage == nil) {
-                return;
-            }
-            dispatch_async(dispatch_get_main_queue(), ^{
-                NSDictionary *current = BaseAuthenticator.current.authData;
-                if (![current[@"username"] isEqual:accountName]) {
+        NSString *requestKey = url.absoluteString;
+        if (![self.avatarRequestURL isEqualToString:requestKey]) {
+            self.avatarRequestURL = requestKey;
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                NSData *data = [NSData dataWithContentsOfURL:url];
+                UIImage *remoteImage = data.length > 0 ? [UIImage imageWithData:data] : nil;
+                if (remoteImage == nil) {
                     return;
                 }
-                [self.accountButton setImage:[self circularThumbnailFromImage:remoteImage diameter:30] forState:UIControlStateNormal];
-                [self.accountButton sizeToFit];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    NSDictionary *current = BaseAuthenticator.current.authData;
+                    if (![current[@"username"] isEqual:accountName] || ![self.avatarRequestURL isEqualToString:requestKey]) {
+                        return;
+                    }
+                    [self.accountButton setImage:[self circularThumbnailFromImage:remoteImage diameter:30] forState:UIControlStateNormal];
+                    [self.accountButton sizeToFit];
+                });
             });
-        });
+        }
     }
     [self.accountButton sizeToFit];
 

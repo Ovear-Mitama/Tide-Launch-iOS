@@ -166,6 +166,7 @@ add_executable(AngelAuraAmethyst
   MinecraftResourceUtils.m
   ModrinthBrowseViewController.m
   ModManageViewController.m
+  ModUpdateViewController.m
   PickTextField.m
   PLLogOutputView.m
   VersionPickerViewController.m

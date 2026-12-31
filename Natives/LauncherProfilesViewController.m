@@ -4,6 +4,7 @@
 #import "LauncherPrefGameDirViewController.h"
 #import "LauncherPrefManageJREViewController.h"
 #import "LauncherProfileEditorViewController.h"
+#import "LauncherTheme.h"
 #import "LauncherProfilesViewController.h"
 //#import "NSFileManager+NRFileManager.h"
 #import "PLProfiles.h"
@@ -182,8 +183,15 @@ typedef NS_ENUM(NSUInteger, LauncherProfilesTableSection) {
     cell.detailTextLabel.text = profile[@"lastVersionId"];
     cell.imageView.layer.magnificationFilter = kCAFilterNearest;
 
-    UIImage *fallbackImage = [[UIImage imageNamed:@"DefaultProfile"] _imageWithSize:CGSizeMake(40, 40)];
-    [cell.imageView setImageWithURL:[NSURL URLWithString:profile[@"icon"]] placeholderImage:fallbackImage];
+    NSString *iconValue = [profile[@"icon"] isKindOfClass:NSString.class] ? profile[@"icon"] : nil;
+    [cell.imageView cancelImageDownloadTask];
+    if ([iconValue hasPrefix:@"http"] || [iconValue hasPrefix:@"data:"]) {
+        UIImage *fallbackImage = [[UIImage imageNamed:@"DefaultProfile"] _imageWithSize:CGSizeMake(40, 40)];
+        [cell.imageView setImageWithURL:[NSURL URLWithString:iconValue] placeholderImage:fallbackImage];
+    } else {
+        UIImage *icon = [LauncherTheme versionIconForVersionId:profile[@"lastVersionId"] iconKey:iconValue];
+        cell.imageView.image = [icon _imageWithSize:CGSizeMake(40, 40)];
+    }
 
     // Mark the currently active instance with a checkmark
     BOOL selected = [profile[@"name"] isEqualToString:PLProfiles.current.selectedProfileName];

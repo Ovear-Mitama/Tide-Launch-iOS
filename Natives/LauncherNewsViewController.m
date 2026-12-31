@@ -116,8 +116,7 @@
     UIView *playContainer = [UIView new];
     playContainer.translatesAutoresizingMaskIntoConstraints = NO;
     playContainer.backgroundColor = LauncherTheme.accentColor;
-    playContainer.layer.cornerRadius = 23;
-    playContainer.layer.cornerCurve = kCACornerCurveContinuous;
+    playContainer.layer.cornerRadius = 3;
     playContainer.layer.shadowColor = UIColor.blackColor.CGColor;
     playContainer.layer.shadowOpacity = 0.22;
     playContainer.layer.shadowRadius = 12;

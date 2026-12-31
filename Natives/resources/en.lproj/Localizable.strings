@@ -581,3 +581,22 @@
 "skin.error.not_online" = "Sign in with a Microsoft account to change your skin.";
 "skin.error.invalid" = "Please choose a valid 64x64 or 64x32 PNG skin file.";
 "skin.error.generic" = "Skin upload failed.";
+
+"download.mods.check_updates" = "Check Updates";
+"download.mods.updates.title" = "Mod Updates";
+"download.mods.updates.checking" = "Checking for updates…";
+"download.mods.updates.empty" = "No mods to check yet. Import a .jar mod first.";
+"download.mods.updates.summary" = "Updates: %@ · Up to date: %@ · Unmatched: %@";
+"download.mods.updates.hint" = "Tap a mod with an available update to download the new version from Modrinth and replace the old file.";
+"download.mods.updates.available" = "Update available: %@ → %@";
+"download.mods.updates.latest" = "Up to date (%@)";
+"download.mods.updates.unmatched" = "Not matched on Modrinth";
+"download.mods.updates.incompatible" = "No build for the current game version (%@)";
+"download.mods.updates.error" = "Check failed: %@";
+"download.mods.updates.error_unreadable" = "Could not read the mod file";
+"download.mods.updates.confirm_title" = "Update Mod";
+"download.mods.updates.confirm" = "Download %@ from Modrinth and replace the old file?";
+"download.mods.updates.update_button" = "Update";
+"download.mods.updates.updated" = "Updated to the latest version: %@";
+"download.mods.updates.busy" = "Another download is in progress. Wait for it to finish.";
+"download.mods.updates.retry" = "Check Again";

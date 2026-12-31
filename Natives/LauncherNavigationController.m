@@ -148,7 +148,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
 @end
 
 
-@interface LauncherNavigationController () <UIDocumentPickerDelegate, UIPickerViewDataSource, PLPickerViewDelegate, UIPopoverPresentationControllerDelegate> {
+@interface LauncherNavigationController () <UIDocumentPickerDelegate, UINavigationControllerDelegate, UIPickerViewDataSource, PLPickerViewDelegate, UIPopoverPresentationControllerDelegate> {
 }
 
 @property(nonatomic) MinecraftResourceDownloadTask* task;
@@ -171,6 +171,8 @@ static void *ProgressObserverContext = &ProgressObserverContext;
 - (void)viewDidLoad
 {
     [super viewDidLoad];
+    self.delegate = self;
+    [self setNavigationBarHidden:(self.topViewController == self.viewControllers.firstObject) animated:NO];
 
     if ([self respondsToSelector:@selector(setNeedsUpdateOfScreenEdgesDeferringSystemGestures)]) {
         [self setNeedsUpdateOfScreenEdgesDeferringSystemGestures];
@@ -398,16 +400,23 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     ring.translatesAutoresizingMaskIntoConstraints = NO;
     [ring addTarget:self action:@selector(performInstallOrShowDetails:) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:ring];
-    UILayoutGuide *barGuide = self.navigationBar.layoutMarginsGuide;
     [NSLayoutConstraint activateConstraints:@[
         [ring.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12],
-        [ring.centerYAnchor constraintEqualToAnchor:self.navigationBar.bottomAnchor constant:-22],
+        [ring.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8],
         [ring.widthAnchor constraintEqualToConstant:42],
         [ring.heightAnchor constraintEqualToConstant:42],
     ]];
-    (void)barGuide;
     ring.hidden = YES;
     self.downloadRingButton = ring;
+}
+
+#pragma mark - Navigation bar visibility
+
+// The launcher home page is chrome-free: the native navigation bar only shows
+// up on pushed pages, where it carries the back button and title.
+- (void)navigationController:(UINavigationController *)navigationController willShowViewController:(UIViewController *)viewController animated:(BOOL)animated {
+    BOOL isHome = (viewController == navigationController.viewControllers.firstObject);
+    [navigationController setNavigationBarHidden:isHome animated:animated];
 }
 
 - (void)setTask:(MinecraftResourceDownloadTask *)task {
@@ -559,9 +568,12 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     progress.completedUnitCount = completedUnitCount;
     if (lastSecTime < tv.tv_sec) {
         CGFloat currentTime = tv.tv_sec + tv.tv_usec / 1000000.0;
-        NSInteger throughput = (completedUnitCount - lastCompletedUnitCount) / (currentTime - lastMsTime);
-        progress.throughput = @(throughput);
-        progress.estimatedTimeRemaining = @((progress.totalUnitCount - completedUnitCount) / throughput);
+        CGFloat elapsed = currentTime - lastMsTime;
+        NSInteger throughput = elapsed > 0.05 ? (NSInteger)((completedUnitCount - lastCompletedUnitCount) / elapsed) : 0;
+        if (throughput > 0) {
+            progress.throughput = @(throughput);
+            progress.estimatedTimeRemaining = @((progress.totalUnitCount - completedUnitCount) / throughput);
+        }
         lastCompletedUnitCount = completedUnitCount;
         lastSecTime = tv.tv_sec;
         lastMsTime = currentTime;

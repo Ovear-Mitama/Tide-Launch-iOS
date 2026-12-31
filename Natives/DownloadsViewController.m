@@ -39,6 +39,8 @@ static NSString *PLFormatDownloadBytes(int64_t bytes) {
 @property(nonatomic, readonly) UILabel *statusLabel;
 @property(nonatomic, readonly) UIProgressView *progressView;
 @property(nonatomic, readonly) UIButton *cancelButton;
+@property(nonatomic, readonly) UIImageView *chevronView;
+- (void)setExpanded:(BOOL)expanded;
 @end
 
 @implementation PLActiveDownloadCell
@@ -46,7 +48,8 @@ static NSString *PLFormatDownloadBytes(int64_t bytes) {
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
     self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
     if (self) {
-        self.selectionStyle = UITableViewCellSelectionStyleNone;
+        self.selectionStyle = UITableViewCellSelectionStyleDefault;
+        self.accessoryType = UITableViewCellAccessoryNone;
 
         _nameLabel = [[UILabel alloc] init];
         _nameLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
@@ -67,7 +70,11 @@ static NSString *PLFormatDownloadBytes(int64_t bytes) {
         _cancelButton.layer.cornerCurve = kCACornerCurveContinuous;
         _cancelButton.backgroundColor = [LauncherTheme.accentColor colorWithAlphaComponent:0.12];
 
-        for (UIView *view in @[_nameLabel, _statusLabel, _progressView, _cancelButton]) {
+        _chevronView = [[UIImageView alloc] init];
+        _chevronView.contentMode = UIViewContentModeCenter;
+        _chevronView.tintColor = UIColor.secondaryLabelColor;
+
+        for (UIView *view in @[_nameLabel, _statusLabel, _progressView, _cancelButton, _chevronView]) {
             view.translatesAutoresizingMaskIntoConstraints = NO;
             [self.contentView addSubview:view];
         }
@@ -75,17 +82,80 @@ static NSString *PLFormatDownloadBytes(int64_t bytes) {
         [NSLayoutConstraint activateConstraints:@[
             [_nameLabel.leadingAnchor constraintEqualToAnchor:margins.leadingAnchor],
             [_nameLabel.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:12],
-            [_nameLabel.trailingAnchor constraintLessThanOrEqualToAnchor:_cancelButton.leadingAnchor constant:-8],
+            [_nameLabel.trailingAnchor constraintLessThanOrEqualToAnchor:_chevronView.leadingAnchor constant:-6],
             [_cancelButton.trailingAnchor constraintEqualToAnchor:margins.trailingAnchor],
             [_cancelButton.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
             [_cancelButton.heightAnchor constraintGreaterThanOrEqualToConstant:32],
+            [_chevronView.trailingAnchor constraintEqualToAnchor:_cancelButton.leadingAnchor constant:-8],
+            [_chevronView.leadingAnchor constraintEqualToAnchor:_cancelButton.leadingAnchor constant:-28],
+            [_chevronView.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
+            [_chevronView.heightAnchor constraintEqualToConstant:24],
             [_statusLabel.leadingAnchor constraintEqualToAnchor:margins.leadingAnchor],
             [_statusLabel.topAnchor constraintEqualToAnchor:_nameLabel.bottomAnchor constant:2],
-            [_statusLabel.trailingAnchor constraintEqualToAnchor:_cancelButton.leadingAnchor constant:-8],
+            [_statusLabel.trailingAnchor constraintLessThanOrEqualToAnchor:_chevronView.leadingAnchor constant:-6],
             [_progressView.leadingAnchor constraintEqualToAnchor:margins.leadingAnchor],
-            [_progressView.trailingAnchor constraintEqualToAnchor:_cancelButton.leadingAnchor constant:-8],
+            [_progressView.trailingAnchor constraintEqualToAnchor:_chevronView.leadingAnchor constant:-6],
             [_progressView.topAnchor constraintEqualToAnchor:_statusLabel.bottomAnchor constant:6],
             [_progressView.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-12],
+        ]];
+    }
+    return self;
+}
+
+- (void)setExpanded:(BOOL)expanded {
+    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold];
+    self.chevronView.image = [UIImage systemImageNamed:(expanded ? @"chevron.up" : @"chevron.down") withConfiguration:config];
+}
+
+@end
+
+#pragma mark - Per-file row
+
+@interface PLDownloadFileCell : UITableViewCell
+@property(nonatomic, readonly) UILabel *nameLabel;
+@property(nonatomic, readonly) UILabel *detailLabel;
+@property(nonatomic, readonly) UIProgressView *progressView;
+@end
+
+@implementation PLDownloadFileCell
+
+- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
+    self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
+    if (self) {
+        self.selectionStyle = UITableViewCellSelectionStyleNone;
+        self.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
+
+        _nameLabel = [[UILabel alloc] init];
+        _nameLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+        _nameLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
+
+        _detailLabel = [[UILabel alloc] init];
+        _detailLabel.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightRegular];
+        _detailLabel.textColor = UIColor.secondaryLabelColor;
+        _detailLabel.textAlignment = NSTextAlignmentRight;
+        [_detailLabel setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [_detailLabel setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+
+        _progressView = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
+        _progressView.progressTintColor = [LauncherTheme.accentColor colorWithAlphaComponent:0.8];
+        _progressView.trackTintColor = [UIColor tertiarySystemFillColor];
+
+        for (UIView *view in @[_nameLabel, _detailLabel, _progressView]) {
+            view.translatesAutoresizingMaskIntoConstraints = NO;
+            [self.contentView addSubview:view];
+        }
+        UILayoutGuide *margins = self.contentView.layoutMarginsGuide;
+        [NSLayoutConstraint activateConstraints:@[
+            [_nameLabel.leadingAnchor constraintEqualToAnchor:margins.leadingAnchor constant:8],
+            [_nameLabel.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:8],
+            [_detailLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:_nameLabel.trailingAnchor constant:8],
+            [_detailLabel.trailingAnchor constraintEqualToAnchor:margins.trailingAnchor],
+            [_detailLabel.centerYAnchor constraintEqualToAnchor:_nameLabel.centerYAnchor],
+            [_progressView.leadingAnchor constraintEqualToAnchor:_nameLabel.leadingAnchor],
+            [_progressView.trailingAnchor constraintEqualToAnchor:margins.trailingAnchor],
+            [_progressView.topAnchor constraintEqualToAnchor:_nameLabel.bottomAnchor constant:6],
+            [_progressView.heightAnchor constraintEqualToConstant:4],
+            [_progressView.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-8],
         ]];
     }
     return self;
@@ -99,6 +169,7 @@ static NSString *PLFormatDownloadBytes(int64_t bytes) {
 @property(nonatomic) NSMutableArray *history;
 // Strong on purpose: we KVO-observe its progress while the view is visible.
 @property(nonatomic, strong) MinecraftResourceDownloadTask *observedTask;
+@property(nonatomic) BOOL activeExpanded;
 @end
 
 @implementation DownloadsViewController
@@ -168,6 +239,7 @@ static NSString *PLFormatDownloadBytes(int64_t bytes) {
     MinecraftResourceDownloadTask *task = [self currentActiveTask];
     if (task != self.observedTask) {
         [self detachActiveTaskObserver];
+        self.activeExpanded = NO;
         if (task) {
             self.observedTask = task;
             [task.progress addObserver:self forKeyPath:@"fractionCompleted" options:0 context:PLActiveProgressContext];
@@ -180,12 +252,52 @@ static NSString *PLFormatDownloadBytes(int64_t bytes) {
     [self configureActiveCellIfVisible];
 }
 
-- (void)configureActiveCellIfVisible {
-    NSIndexPath *indexPath = [NSIndexPath indexPathForRow:0 inSection:0];
-    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
-    if ([cell isKindOfClass:PLActiveDownloadCell.class]) {
-        [self configureActiveCell:(PLActiveDownloadCell *)cell];
+- (void)configureFileCell:(PLDownloadFileCell *)cell atRow:(NSInteger)row {
+    MinecraftResourceDownloadTask *task = self.observedTask;
+    NSInteger index = row - 1;
+    if (task == nil || index < 0 || index >= task.fileList.count || index >= task.progressList.count) {
+        cell.nameLabel.text = @"";
+        cell.detailLabel.text = @"";
+        cell.progressView.progress = 0;
+        return;
     }
+    NSString *file = task.fileList[index];
+    NSProgress *progress = task.progressList[index];
+    cell.nameLabel.text = [file isKindOfClass:NSString.class] ? file.lastPathComponent : @"";
+    double fraction = MIN(1.0, MAX(0.0, progress.fractionCompleted));
+    int64_t total = progress.totalUnitCount;
+    int64_t completed = (int64_t)(total * fraction);
+    if (progress.finished) {
+        cell.detailLabel.text = localize(@"download.progress.done", nil);
+    } else if (total > 0) {
+        cell.detailLabel.text = [NSString stringWithFormat:@"%.0f%% · %@ / %@", fraction * 100.0, PLFormatDownloadBytes(completed), PLFormatDownloadBytes(total)];
+    } else {
+        cell.detailLabel.text = progress.localizedAdditionalDescription ?: @"";
+    }
+    cell.progressView.progress = (float)(progress.finished ? 1.0 : fraction);
+}
+
+- (void)configureActiveCellIfVisible {
+    NSInteger rows = [self.tableView numberOfRowsInSection:0];
+    for (NSInteger row = 0; row < rows; row++) {
+        NSIndexPath *indexPath = [NSIndexPath indexPathForRow:row inSection:0];
+        UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
+        if (row == 0 && [cell isKindOfClass:PLActiveDownloadCell.class]) {
+            [self configureActiveCell:(PLActiveDownloadCell *)cell];
+        } else if (row > 0 && [cell isKindOfClass:PLDownloadFileCell.class]) {
+            [self configureFileCell:(PLDownloadFileCell *)cell atRow:row];
+        }
+    }
+}
+
+- (void)refreshActiveRows {
+    if (self.observedTask == nil) return;
+    NSInteger expected = [self tableView:self.tableView numberOfRowsInSection:0];
+    if ([self.tableView numberOfRowsInSection:0] != expected) {
+        [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationNone];
+        return;
+    }
+    [self configureActiveCellIfVisible];
 }
 
 - (void)configureActiveCell:(PLActiveDownloadCell *)cell {
@@ -199,6 +311,7 @@ static NSString *PLFormatDownloadBytes(int64_t bytes) {
     cell.progressView.progress = (float)fraction;
     [cell.cancelButton removeTarget:nil action:NULL forControlEvents:UIControlEventAllEvents];
     [cell.cancelButton addTarget:self action:@selector(cancelActiveDownload) forControlEvents:UIControlEventTouchUpInside];
+    [cell setExpanded:self.activeExpanded];
 }
 
 - (void)cancelActiveDownload {
@@ -218,7 +331,7 @@ static NSString *PLFormatDownloadBytes(int64_t bytes) {
         if (progress.finished || progress.cancelled) {
             [self refreshActiveDownload]; // detaches the observer and reloads
         } else {
-            [self configureActiveCellIfVisible];
+            [self refreshActiveRows];
         }
     });
 }
@@ -250,7 +363,11 @@ static NSString *PLFormatDownloadBytes(int64_t bytes) {
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (section == 0) return self.observedTask ? 1 : 0;
+    if (section == 0) {
+        if (self.observedTask == nil) return 0;
+        if (!self.activeExpanded) return 1;
+        return 1 + MIN(self.observedTask.fileList.count, self.observedTask.progressList.count);
+    }
     return self.history.count;
 }
 
@@ -279,6 +396,11 @@ static NSString *PLFormatDownloadBytes(int64_t bytes) {
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     if (indexPath.section != 0 || self.observedTask == nil) return;
+    if (indexPath.row == 0) {
+        self.activeExpanded = !self.activeExpanded;
+        [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationAutomatic];
+        return;
+    }
     // Show the per-file progress of the running download.
     DownloadProgressViewController *vc = [[DownloadProgressViewController alloc] initWithTask:self.observedTask];
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
@@ -288,11 +410,19 @@ static NSString *PLFormatDownloadBytes(int64_t bytes) {
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     if (indexPath.section == 0) {
-        PLActiveDownloadCell *cell = [tableView dequeueReusableCellWithIdentifier:@"active"];
-        if (!cell) {
-            cell = [[PLActiveDownloadCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"active"];
+        if (indexPath.row == 0) {
+            PLActiveDownloadCell *cell = [tableView dequeueReusableCellWithIdentifier:@"active"];
+            if (!cell) {
+                cell = [[PLActiveDownloadCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"active"];
+            }
+            [self configureActiveCell:cell];
+            return cell;
         }
-        [self configureActiveCell:cell];
+        PLDownloadFileCell *cell = [tableView dequeueReusableCellWithIdentifier:@"fileRow"];
+        if (!cell) {
+            cell = [[PLDownloadFileCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"fileRow"];
+        }
+        [self configureFileCell:cell atRow:indexPath.row];
         return cell;
     }
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"history"];

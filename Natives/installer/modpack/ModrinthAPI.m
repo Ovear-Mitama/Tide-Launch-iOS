@@ -176,4 +176,24 @@
     }
 }
 
+#pragma mark - Mod matching / update helpers
+
+- (NSDictionary *)versionFileForHash:(NSString *)sha1 {
+    if (![sha1 isKindOfClass:NSString.class] || sha1.length == 0) return nil;
+    id response = [self getEndpoint:[NSString stringWithFormat:@"version_file/%@", sha1] params:@{@"algorithm": @"sha1"}];
+    return [response isKindOfClass:NSDictionary.class] ? response : nil;
+}
+
+- (NSDictionary *)projectForId:(NSString *)projectId {
+    if (![projectId isKindOfClass:NSString.class] || projectId.length == 0) return nil;
+    id response = [self getEndpoint:[NSString stringWithFormat:@"project/%@", projectId] params:nil];
+    return [response isKindOfClass:NSDictionary.class] ? response : nil;
+}
+
+- (NSArray *)versionsForProjectId:(NSString *)projectId {
+    if (![projectId isKindOfClass:NSString.class] || projectId.length == 0) return nil;
+    id response = [self getEndpoint:[NSString stringWithFormat:@"project/%@/version", projectId] params:nil];
+    return [response isKindOfClass:NSArray.class] ? response : nil;
+}
+
 @end

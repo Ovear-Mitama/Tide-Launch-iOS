@@ -19,6 +19,58 @@
 @property(nonatomic, copy) NSString *initialProjectType;
 @end
 
+@interface PLModrinthBrowseCell : UITableViewCell
+@property(nonatomic, strong) UIImageView *iconView;
+@property(nonatomic, strong) UILabel *titleLabel;
+@property(nonatomic, strong) UILabel *descLabel;
+@end
+
+@implementation PLModrinthBrowseCell
+
+- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
+    self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
+    if (self) {
+        self.iconView = [[UIImageView alloc] init];
+        self.iconView.translatesAutoresizingMaskIntoConstraints = NO;
+        self.iconView.contentMode = UIViewContentModeScaleAspectFill;
+        self.iconView.clipsToBounds = YES;
+        self.iconView.layer.cornerRadius = 5;
+        self.iconView.backgroundColor = [UIColor tertiarySystemFillColor];
+
+        self.titleLabel = [[UILabel alloc] init];
+        self.titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        self.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+        self.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+
+        self.descLabel = [[UILabel alloc] init];
+        self.descLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        self.descLabel.font = [UIFont systemFontOfSize:13];
+        self.descLabel.textColor = UIColor.secondaryLabelColor;
+        self.descLabel.numberOfLines = 2;
+
+        [self.contentView addSubview:self.iconView];
+        [self.contentView addSubview:self.titleLabel];
+        [self.contentView addSubview:self.descLabel];
+        UILayoutGuide *margins = self.contentView.layoutMarginsGuide;
+        [NSLayoutConstraint activateConstraints:@[
+            [self.iconView.leadingAnchor constraintEqualToAnchor:margins.leadingAnchor],
+            [self.iconView.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
+            [self.iconView.widthAnchor constraintEqualToConstant:56],
+            [self.iconView.heightAnchor constraintEqualToConstant:56],
+            [self.titleLabel.leadingAnchor constraintEqualToAnchor:self.iconView.trailingAnchor constant:14],
+            [self.titleLabel.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:13],
+            [self.titleLabel.trailingAnchor constraintEqualToAnchor:margins.trailingAnchor],
+            [self.descLabel.leadingAnchor constraintEqualToAnchor:self.titleLabel.leadingAnchor],
+            [self.descLabel.trailingAnchor constraintEqualToAnchor:self.titleLabel.trailingAnchor],
+            [self.descLabel.topAnchor constraintEqualToAnchor:self.titleLabel.bottomAnchor constant:4],
+            [self.descLabel.bottomAnchor constraintLessThanOrEqualToAnchor:self.contentView.bottomAnchor constant:-12],
+        ]];
+    }
+    return self;
+}
+
+@end
+
 @implementation ModrinthBrowseViewController
 
 - (id)init {
@@ -71,7 +123,8 @@
     self.typeSegment.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [header addSubview:self.typeSegment];
     self.tableView.tableHeaderView = header;
-    self.tableView.rowHeight = 64;
+    self.tableView.rowHeight = 82;
+    self.tableView.separatorInset = UIEdgeInsetsMake(0, 86, 0, 0);
 
     self.navigationItem.leftBarButtonItem = self.splitViewController.displayModeButtonItem;
     self.navigationItem.rightBarButtonItem = [sidebarViewController drawAccountButton];
@@ -135,20 +188,20 @@
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"modrinth"];
+    PLModrinthBrowseCell *cell = [tableView dequeueReusableCellWithIdentifier:@"modrinth"];
     if (!cell) {
-        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"modrinth"];
-        cell.imageView.contentMode = UIViewContentModeScaleAspectFill;
-        cell.imageView.clipsToBounds = YES;
-        cell.imageView.layer.cornerRadius = 8;
+        cell = [[PLModrinthBrowseCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"modrinth"];
     }
     NSDictionary *item = self.list[indexPath.row];
-    cell.textLabel.text = item[@"title"];
-    cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
-    cell.detailTextLabel.text = item[@"description"];
-    cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
-    UIImage *fallback = [UIImage systemImageNamed:@"shippingbox"];
-    [cell.imageView setImageWithURL:[NSURL URLWithString:item[@"imageUrl"]] placeholderImage:fallback];
+    cell.titleLabel.text = item[@"title"];
+    cell.descLabel.text = item[@"description"];
+    UIImage *fallback = [UIImage systemImageNamed:@"shippingbox" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:26 weight:UIImageSymbolWeightMedium]];
+    NSString *imageUrl = [item[@"imageUrl"] isKindOfClass:NSString.class] ? item[@"imageUrl"] : nil;
+    if (imageUrl.length > 0) {
+        [cell.iconView setImageWithURL:[NSURL URLWithString:imageUrl] placeholderImage:fallback];
+    } else {
+        cell.iconView.image = fallback;
+    }
 
     if (!self.modrinth.reachedLastPage && indexPath.row == self.list.count - 1) {
         [self loadSearchResultsWithPrevList:YES];

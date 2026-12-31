@@ -1,4 +1,5 @@
 #import "ModManageViewController.h"
+#import "ModUpdateViewController.h"
 #import "PLProfiles.h"
 #import "LauncherTheme.h"
 #import "ios_uikit_bridge.h"
@@ -34,9 +35,13 @@
     self.enabledMods = [NSMutableArray new];
     self.disabledMods = [NSMutableArray new];
     self.tableView.rowHeight = 60;
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
+    UIBarButtonItem *addItem = [[UIBarButtonItem alloc]
         initWithBarButtonSystemItem:UIBarButtonSystemItemAdd
         target:self action:@selector(importMod)];
+    UIBarButtonItem *checkItem = [[UIBarButtonItem alloc]
+        initWithTitle:localize(@"download.mods.check_updates", nil)
+        style:UIBarButtonItemStylePlain target:self action:@selector(checkUpdates)];
+    self.navigationItem.rightBarButtonItems = @[addItem, checkItem];
     self.navigationItem.leftBarButtonItem = self.splitViewController.displayModeButtonItem;
     self.navigationItem.leftItemsSupplementBackButton = true;
     [self reload];
@@ -152,6 +157,27 @@
         showDialog(localize(@"Error", nil), error.localizedDescription);
     }
     [self reload];
+}
+
+- (void)checkUpdates {
+    NSString *dir = [self modsDir];
+    NSMutableArray<NSDictionary *> *modFiles = [NSMutableArray new];
+    for (NSInteger section = 0; section < 2; section++) {
+        NSArray<NSString *> *list = section == 0 ? self.enabledMods : self.disabledMods;
+        for (NSString *file in list) {
+            [modFiles addObject:@{
+                @"file": file,
+                @"path": [dir stringByAppendingPathComponent:file],
+                @"enabled": @(section == 0),
+            }];
+        }
+    }
+    if (modFiles.count == 0) {
+        showDialog(localize(@"download.mods.updates.title", nil), localize(@"download.mods.updates.empty", nil));
+        return;
+    }
+    ModUpdateViewController *vc = [[ModUpdateViewController alloc] initWithModFiles:modFiles];
+    [self.navigationController pushViewController:vc animated:YES];
 }
 
 - (void)importMod {

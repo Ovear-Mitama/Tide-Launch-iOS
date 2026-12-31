@@ -587,3 +587,22 @@
 "skin.error.not_online" = "请先登录微软账号后再修改皮肤。";
 "skin.error.invalid" = "请选择有效的 64×64 或 64×32 PNG 皮肤文件。";
 "skin.error.generic" = "皮肤上传失败。";
+
+"download.mods.check_updates" = "检查更新";
+"download.mods.updates.title" = "模组更新";
+"download.mods.updates.checking" = "正在检查更新…";
+"download.mods.updates.empty" = "没有可检查的模组，请先导入 .jar 模组。";
+"download.mods.updates.summary" = "可更新：%@ · 已是最新：%@ · 未匹配：%@";
+"download.mods.updates.hint" = "点击可更新的模组即可从 Modrinth 下载新版本并替换旧文件。";
+"download.mods.updates.available" = "发现新版本：%@ → %@";
+"download.mods.updates.latest" = "已是最新版本（%@）";
+"download.mods.updates.unmatched" = "未匹配到 Modrinth 项目";
+"download.mods.updates.incompatible" = "没有适配当前游戏版本的版本（%@）";
+"download.mods.updates.error" = "检查失败：%@";
+"download.mods.updates.error_unreadable" = "无法读取模组文件";
+"download.mods.updates.confirm_title" = "更新模组";
+"download.mods.updates.confirm" = "从 Modrinth 下载 %@ 并替换旧文件？";
+"download.mods.updates.update_button" = "更新";
+"download.mods.updates.updated" = "已更新到最新版本：%@";
+"download.mods.updates.busy" = "已有下载任务进行中，请等待完成后再试。";
+"download.mods.updates.retry" = "重新检查";
