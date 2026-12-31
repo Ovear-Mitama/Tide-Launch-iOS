@@ -105,16 +105,18 @@ NSString* getSelectedJavaHome(NSString* defaultJRETag, int minVersion) {
     if (minVersion > selectedVer.intValue) {
         NSArray *sortedVersions = [pref.allKeys valueForKeyPath:@"self.integerValue"];
         sortedVersions = [sortedVersions sortedArrayUsingSelector:@selector(compare:)];
+        NSString *foundVer = nil;
         for (NSNumber *version in sortedVersions) {
             if (version.intValue >= minVersion) {
-                selectedVer = version.stringValue;
+                foundVer = version.stringValue;
                 break;
             }
         }
-        if (!selectedVer) {
+        if (!foundVer) {
             NSLog(@"Error: requested Java >= %d was not installed!", minVersion);
             return nil;
         }
+        selectedVer = foundVer;
     }
 
     id selectedDir = pref[selectedVer];

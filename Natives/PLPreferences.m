@@ -57,7 +57,8 @@
                 }.mutableCopy,
                 @"8": @"internal",
                 @"17": @"internal",
-                @"21": @"internal"
+                @"21": @"internal",
+                @"25": @"internal"
             }.mutableCopy,
             @"java_args": @"",
             @"env_variables": @"",
@@ -185,6 +186,20 @@
             id value = defaults[section][key];
             NSDebugLog(@"[PLPreferences] Set default vaule: %@: %@", key, value);
             pref[section][key] = value;
+        }
+    }
+    // java.java_homes is a dictionary of installed runtimes. Merge runtimes that
+    // were added to the app bundle later (e.g. Java 25) into existing preferences.
+    NSDictionary *defaultHomes = defaults[@"java"][@"java_homes"];
+    NSDictionary *homes = pref[@"java"][@"java_homes"];
+    if (defaultHomes && [homes isKindOfClass:NSDictionary.class]) {
+        for (NSString *version in defaultHomes) {
+            if (homes[version]) continue;
+            NSMutableDictionary *merged = [homes mutableCopy];
+            merged[version] = defaultHomes[version];
+            pref[@"java"][@"java_homes"] = merged;
+            homes = merged;
+            NSDebugLog(@"[PLPreferences] Added bundled Java runtime %@", version);
         }
     }
     return pref;

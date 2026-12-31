@@ -56,9 +56,27 @@
     NSArray *rendererList = getRendererNames(YES);
     NSArray *touchControlList = [self listFilesAtPath:[NSString stringWithFormat:@"%s/controlmap", getenv("AME_HOME")]];
     NSArray *gamepadControlList = [self listFilesAtPath:[NSString stringWithFormat:@"%s/controlmap/gamepads", getenv("AME_HOME")]];
-    NSMutableArray *javaList = [getPrefObject(@"java.java_homes") allKeys].mutableCopy;
-    [javaList sortUsingSelector:@selector(compare:)];
-    javaList[0] = @"(default)";
+    // Java runtimes: "0" is the per-profile default; list the rest in numeric
+    // order (Java 8, 17, 21, 25 ...) instead of lexicographic order.
+    NSArray *javaVersions = [[getPrefObject(@"java.java_homes") allKeys]
+        sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        return [a compare:b options:NSNumericSearch];
+    }];
+    NSMutableArray *javaKeys = [NSMutableArray new];
+    NSMutableArray *javaList = [NSMutableArray new];
+    for (NSString *version in javaVersions) {
+        if ([version isEqualToString:@"0"]) {
+            [javaKeys insertObject:version atIndex:0];
+            [javaList insertObject:@"(default)" atIndex:0];
+        } else {
+            [javaKeys addObject:version];
+            [javaList addObject:[NSString stringWithFormat:@"Java %@", version]];
+        }
+    }
+    if (javaKeys.count == 0) {
+        [javaKeys addObject:@"0"];
+        [javaList addObject:@"(default)"];
+    }
 
     // Setup version picker
     [self setupVersionPicker];
@@ -136,7 +154,7 @@
               @"icon": @"cube",
               @"title": @"preference.manage_runtime.header.default",
               @"type": self.typePickField,
-              @"pickKeys": javaList,
+              @"pickKeys": javaKeys,
               @"pickList": javaList
             },
             @{@"key": @"javaArgs",
