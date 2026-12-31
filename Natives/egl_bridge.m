@@ -51,9 +51,12 @@ int pojavInit(BOOL useStackQueue) {
 int pojavInitOpenGL() {
     NSString *renderer = NSProcessInfo.processInfo.environment[@"RENDERER"];
     BOOL isAuto = [renderer isEqualToString:@"auto"];
-    if (isAuto || [renderer isEqualToString:@ RENDERER_NAME_GL4ES]) {
-        // At this point, if renderer is still auto (unspecified major version), pick gl4es
-        renderer = @ RENDERER_NAME_GL4ES;
+    if (isAuto) {
+        // Auto now prefers ANGLE (same as Air): MobileGlues fails on some 1.21.1 modpacks' framebuffers
+        renderer = @ RENDERER_NAME_MTL_ANGLE;
+        setenv("RENDERER", renderer.UTF8String, 1);
+        set_gl_bridge_tbl();
+    } else if ([renderer isEqualToString:@ RENDERER_NAME_GL4ES]) {
         setenv("RENDERER", renderer.UTF8String, 1);
         set_gl_bridge_tbl();
     } else if ([renderer isEqualToString:@ RENDERER_NAME_MOBILEGLUES]) {
@@ -86,8 +89,8 @@ void pojavSetWindowHint(int hint, int value) {
                 break;
             // case 4: use Zink?
             default:
-                setenv("RENDERER", RENDERER_NAME_MOBILEGLUES, 1);
-                JNI_LWJGL_changeRenderer(RENDERER_NAME_MOBILEGLUES);
+                setenv("RENDERER", RENDERER_NAME_MTL_ANGLE, 1);
+                JNI_LWJGL_changeRenderer(RENDERER_NAME_MTL_ANGLE);
                 break;
         }
     }

@@ -1,4 +1,4 @@
-﻿/*
+/*
   Localizable.strings
   StringLocalization
 */
@@ -611,3 +611,8 @@
 "preference.title.source.official" = "官方（Mojang）";
 "preference.title.source.mirror" = "BMCLAPI 镜像";
 "download.mirror.error" = "获取版本列表失败，请检查网络或切换下载源。";
+"crash.report.key_errors" = "关键异常（首个 Java 异常及 Caused by）";
+"crash.report.key_errors.none" = "日志中未找到 Java 异常或错误行。";
+"crash.report.key_errors.line" = "第 %lu 行";
+"crash.report.log.summary" = "完整日志共 %lu 行（显示开头 %lu 行 + 最后 %lu 行；导出时会附带最新的 latestlog.txt）";
+"crash.report.log.omitted" = "……（中间省略 %lu 行）……";

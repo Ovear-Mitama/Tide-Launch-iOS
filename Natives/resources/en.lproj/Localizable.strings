@@ -1,4 +1,4 @@
-﻿/*
+/*
   Localizable.strings
   StringLocalization
 */
@@ -605,3 +605,8 @@
 "preference.title.source.official" = "Official (Mojang)";
 "preference.title.source.mirror" = "BMCLAPI Mirror";
 "download.mirror.error" = "Failed to fetch the version list. Check your connection or switch the download source.";
+"crash.report.key_errors" = "Key errors (first Java exception and Caused by)";
+"crash.report.key_errors.none" = "No Java exception or error line was found in the log.";
+"crash.report.key_errors.line" = "Line %lu";
+"crash.report.log.summary" = "Full log: %lu lines (showing first %lu + last %lu; the complete latestlog.txt is attached when exporting)";
+"crash.report.log.omitted" = "... (%lu lines omitted) ...";
