@@ -108,7 +108,7 @@
 "login.warn.title.limited_ram" = "This device has a limited amount of memory available.";
 "login.warn.message.limited_ram" = "We recommend leaving auto RAM enabled to prevent instability and performance issues.";
 "login.warn.title.ios19_jitdead" = "Amethyst is not supported on iOS 26 or later.";
-"login.warn.message.ios19_jitdead" = "Due to changes in iOS that inhibit the ability to enable JIT, Amethyst cannot work in its current state and requires heavy research to find a new path forward.\n\nPressing OK will close the app.";
+"login.warn.message.ios19_jitdead" = "Due to changes in iOS that inhibit the ability to enable JIT, Amethyst cannot work in its current state and requires heavy research to find a new path forward.\\n\\nPressing OK will close the app.";
 
 "login.warn.title.demomode" = "Your account is Demo";
 "login.warn.message.demomode" = "As a replacement to offline and local mode, demo mode will allow you to sign into a Microsoft account that does not own the game and play the Java Edition trial, introduced in 1.3.1 and newer versions. Older versions contain the full game, as the official launcher does not place these restrictions. See our website to learn more about this transition from offline mode.";
@@ -128,7 +128,7 @@
 "login.msa.progress.acquireMCToken" = "(4/5) Acquiring the Minecraft token";
 "login.msa.progress.checkMCProfile" = "(5/5) Checking the Minecraft profile";
 
-"News" = "News";
+"News" = "Home";
 "Profiles" = "Profiles";
 "Settings" = "Settings";
 
@@ -476,3 +476,27 @@
 "quick.hide_ball" = "Hide Floating Ball";
 "quick.force_close" = "Force Close Game";
 "quick.close" = "Close";
+"home.hero.title" = "Hello Minecraft!";
+"home.hero.subtitle" = "Minecraft: Java Edition launcher";
+"home.section.account" = "Account";
+"home.account.none.title" = "No game account";
+"home.account.none.subtitle" = "Tap here to add an account";
+"home.section.game" = "Game";
+"home.current_instance.none.title" = "No game instance";
+"home.current_instance.none.subtitle" = "Go to Downloads to install the game";
+"home.current_instance.title" = "Current instance";
+"home.current_instance.subtitle" = "Version %@ · Tap to manage";
+"home.section.general" = "General";
+"home.row.instances" = "Instance list";
+"home.row.download" = "Download";
+"home.row.mods" = "Mod management";
+"home.row.settings" = "Settings";
+"home.row.controls" = "Custom controls";
+"home.row.changelog" = "Changelog";
+"preference.title.renderer.release.vulkan" = "Vulkan (26.2+)";
+"preference.title.renderer.debug.vulkan" = "Vulkan (26.2+) - native Vulkan through MoltenVK, EXPERIMENTAL";
+"download.game.loader.title" = "Install Minecraft %@";
+"download.game.loader.message" = "Choose a mod loader to install together with this version, or install the vanilla game only.";
+"download.game.loader.vanilla" = "Vanilla only";
+"download.game.selected.title" = "Version selected";
+"download.game.selected" = "Instance %@ is now selected. Tap Play to launch the game.";

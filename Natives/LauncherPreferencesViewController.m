@@ -34,20 +34,43 @@
 {
     self.getPreference = ^id(NSString *section, NSString *key){
         NSString *keyFull = [NSString stringWithFormat:@"%@.%@", section, key];
+        if ([keyFull isEqualToString:@"video.renderer"] &&
+            [getPrefObject(@"video.graphics_api") isEqualToString:@"vulkan"]) {
+            // Vulkan is presented as one of the renderer choices for Minecraft 26.2+
+            return @"vulkan";
+        }
         return getPrefObject(keyFull);
     };
     self.setPreference = ^(NSString *section, NSString *key, id value){
         NSString *keyFull = [NSString stringWithFormat:@"%@.%@", section, key];
+        if ([keyFull isEqualToString:@"video.renderer"]) {
+            if ([value isEqualToString:@"vulkan"]) {
+                // Selecting Vulkan switches the graphics backend; keep the OpenGL renderer untouched
+                setPrefObject(@"video.graphics_api", @"vulkan");
+                return;
+            }
+            if ([getPrefObject(@"video.graphics_api") isEqualToString:@"vulkan"]) {
+                // Picking a real OpenGL renderer leaves the Vulkan backend
+                setPrefObject(@"video.graphics_api", @"auto");
+            }
+        }
         setPrefObject(keyFull, value);
     };
+    __weak LauncherPreferencesViewController *weakSelf = self;
     
     self.hasDetail = YES;
-    self.prefDetailVisible = self.navigationController == nil;
+    // every section is expanded and descriptions are always visible
+    self.prefDetailVisible = YES;
+    self.prefSectionsVisible = YES;
     
     self.prefSections = @[@"general", @"video", @"control", @"java", @"debug", @"download"];
 
-    self.rendererKeys = getRendererKeys(NO);
-    self.rendererList = getRendererNames(NO);
+    NSMutableArray<NSString*> *rendererKeys = [getRendererKeys(NO) mutableCopy];
+    NSMutableArray<NSString*> *rendererList = [getRendererNames(NO) mutableCopy];
+    [rendererKeys addObject:@"vulkan"];
+    [rendererList addObject:localize(@"preference.title.renderer.release.vulkan", nil)];
+    self.rendererKeys = rendererKeys;
+    self.rendererList = rendererList;
     
     BOOL(^whenNotInGame)() = ^BOOL(){
         return self.navigationController != nil;
@@ -180,7 +203,10 @@
               @"type": self.typePickField,
               @"enableCondition": whenNotInGame,
               @"pickKeys": self.rendererKeys,
-              @"pickList": self.rendererList
+              @"pickList": self.rendererList,
+              @"action": ^void(NSString *value) {
+                  [weakSelf.tableView reloadData];
+              }
             },
             @{@"key": @"graphics_api",
               @"hasDetail": @YES,
@@ -192,7 +218,10 @@
                   localize(@"preference.title.graphics_api.auto", nil),
                   localize(@"preference.title.graphics_api.opengl", nil),
                   localize(@"preference.title.graphics_api.vulkan", nil)
-              ]
+              ],
+              @"action": ^void(NSString *value) {
+                  [weakSelf.tableView reloadData];
+              }
             },
             @{@"key": @"resolution",
               @"hasDetail": @YES,

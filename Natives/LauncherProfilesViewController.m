@@ -184,6 +184,11 @@ typedef NS_ENUM(NSUInteger, LauncherProfilesTableSection) {
 
     UIImage *fallbackImage = [[UIImage imageNamed:@"DefaultProfile"] _imageWithSize:CGSizeMake(40, 40)];
     [cell.imageView setImageWithURL:[NSURL URLWithString:profile[@"icon"]] placeholderImage:fallbackImage];
+
+    // Mark the currently active instance with a checkmark
+    BOOL selected = [profile[@"name"] isEqualToString:PLProfiles.current.selectedProfileName];
+    cell.accessoryType = selected ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryDisclosureIndicator;
+    cell.tintColor = selected ? [UIColor systemBlueColor] : nil;
 }
 
 - (UITableViewCell *)tableView:(nonnull UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath

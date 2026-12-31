@@ -1,9 +1,12 @@
+#import "AFNetworking.h"
 #import "GameVersionDownloadViewController.h"
 #import "LauncherNavigationController.h"
 #import "LauncherMenuViewController.h"
 #import "LauncherTheme.h"
+#import "PLProfiles.h"
 #import "ios_uikit_bridge.h"
 #import "utils.h"
+#import "installer/FabricUtils.h"
 
 @interface GameVersionDownloadViewController () <UISearchResultsUpdating>
 @property(nonatomic) NSArray<NSDictionary *> *allVersions;
@@ -131,22 +134,127 @@
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     NSDictionary *v = self.filteredVersions[indexPath.row];
+    NSString *versionId = v[@"id"];
+    LauncherNavigationController *nav = (LauncherNavigationController *)self.navigationController;
     if ([self isInstalled:v[@"id"]]) {
-        showDialog(localize(@"download.game.already.title", nil),
-                   [NSString stringWithFormat:localize(@"download.game.already", nil), v[@"id"]]);
+        // Already installed: select it so it becomes the active instance.
+        [nav ensureProfileForInstalledVersion:versionId];
+        [nav reloadProfileList];
+        showDialog(localize(@"download.game.selected.title", nil),
+                   [NSString stringWithFormat:localize(@"download.game.selected", nil), versionId]);
         return;
     }
     UIAlertController *confirm = [UIAlertController
-        alertControllerWithTitle:localize(@"download.game.confirm.title", nil)
-        message:[NSString stringWithFormat:localize(@"download.game.confirm", nil), v[@"id"]]
+        alertControllerWithTitle:[NSString stringWithFormat:localize(@"download.game.loader.title", nil), versionId]
+        message:localize(@"download.game.loader.message", nil)
         preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) weakSelf = self;
-    [confirm addAction:[UIAlertAction actionWithTitle:localize(@"download.install", nil) style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        LauncherNavigationController *nav = (LauncherNavigationController *)weakSelf.navigationController;
-        [nav installGameVersion:v];
+    [confirm addAction:[UIAlertAction actionWithTitle:localize(@"download.game.loader.vanilla", nil) style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [weakSelf startInstall:v withLoader:nil];
+    }]];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Fabric" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [weakSelf startInstall:v withLoader:@"Fabric"];
+    }]];
+    [confirm addAction:[UIAlertAction actionWithTitle:@"Quilt" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [weakSelf startInstall:v withLoader:@"Quilt"];
     }]];
     [confirm addAction:[UIAlertAction actionWithTitle:localize(@"Cancel", nil) style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:confirm animated:YES completion:nil];
+}
+
+- (void)startInstall:(NSDictionary *)version withLoader:(NSString *)vendor {
+    LauncherNavigationController *nav = (LauncherNavigationController *)self.navigationController;
+    if (vendor.length == 0) {
+        // Vanilla only: the install completion shows the default success dialog
+        nav.installCompletion = nil;
+    } else {
+        __weak typeof(self) weakSelf = self;
+        NSString *versionId = version[@"id"];
+        nav.installCompletion = ^{
+            [weakSelf installLoaderForVersion:versionId vendor:vendor];
+        };
+    }
+    [nav installGameVersion:version];
+}
+
+#pragma mark - Loader install (Fabric / Quilt)
+
+- (void)installLoaderForVersion:(NSString *)gameVersion vendor:(NSString *)vendor {
+    NSDictionary *endpoint = FabricUtils.endpoints[vendor];
+    if (!endpoint) return;
+    __weak typeof(self) weakSelf = self;
+    AFHTTPSessionManager *manager = [AFHTTPSessionManager manager];
+    [manager GET:endpoint[@"loader"] parameters:nil headers:nil progress:nil
+        success:^(NSURLSessionTask *task, NSArray *response) {
+            NSString *loaderVersion = nil;
+            for (NSDictionary *item in response) {
+                NSString *v = item[@"version"];
+                if (![v isKindOfClass:[NSString class]]) continue;
+                if (item[@"stable"] != nil && ![item[@"stable"] boolValue]) continue;
+                if ([v containsString:@"beta"]) continue;
+                loaderVersion = v;
+                break;
+            }
+            if (!loaderVersion.length) {
+                NSDictionary *first = response.firstObject;
+                if ([first isKindOfClass:[NSDictionary class]]) {
+                    loaderVersion = first[@"version"];
+                }
+            }
+            if (!loaderVersion.length) {
+                showDialog(localize(@"Error", nil),
+                    localize(@"download.autoloader.no_loader", nil));
+                return;
+            }
+            [weakSelf downloadLoaderJsonForGame:gameVersion loader:loaderVersion
+                vendor:vendor endpoint:endpoint];
+        } failure:^(NSURLSessionTask *task, NSError *error) {
+            showDialog(localize(@"Error", nil), error.localizedDescription);
+        }];
+}
+
+- (void)downloadLoaderJsonForGame:(NSString *)gameVersion loader:(NSString *)loaderVersion
+    vendor:(NSString *)vendor endpoint:(NSDictionary *)endpoint {
+    __weak typeof(self) weakSelf = self;
+    NSString *path = [NSString stringWithFormat:endpoint[@"json"], gameVersion, loaderVersion];
+    AFHTTPSessionManager *manager = [AFHTTPSessionManager manager];
+    [manager GET:path parameters:nil headers:nil progress:nil
+        success:^(NSURLSessionTask *task, NSDictionary *response) {
+            NSString *runId = response[@"id"];
+            if (![runId isKindOfClass:[NSString class]] || runId.length == 0) {
+                showDialog(localize(@"Error", nil),
+                    localize(@"download.autoloader.failed", nil));
+                return;
+            }
+            NSString *dir = [NSString stringWithFormat:@"%s/versions/%@", getenv("GAME_DIR"), runId];
+            [NSFileManager.defaultManager createDirectoryAtPath:dir
+                withIntermediateDirectories:YES attributes:nil error:nil];
+            NSString *jsonPath = [dir stringByAppendingPathComponent:
+                [runId stringByAppendingString:@".json"]];
+            NSError *error = saveJSONToFile(response, jsonPath);
+            if (error) {
+                showDialog(localize(@"Error", nil), error.localizedDescription);
+                return;
+            }
+
+            // Create and select a launcher profile for the freshly installed loader version
+            NSMutableDictionary *profiles = PLProfiles.current.profiles;
+            NSMutableDictionary *newProfile = [@{
+                @"name": runId,
+                @"lastVersionId": runId,
+                @"icon": endpoint[@"icon"] ?: @""
+            } mutableCopy];
+            profiles[runId] = newProfile;
+            PLProfiles.current.selectedProfileName = runId;
+
+            LauncherNavigationController *nav = (LauncherNavigationController *)weakSelf.navigationController;
+            [nav fetchLocalVersionList];
+            [nav reloadProfileList];
+            showDialog(localize(@"download.autoloader.success.title", nil),
+                [NSString stringWithFormat:localize(@"download.autoloader.success", nil), runId]);
+        } failure:^(NSURLSessionTask *task, NSError *error) {
+            showDialog(localize(@"Error", nil), error.localizedDescription);
+        }];
 }
 
 @end

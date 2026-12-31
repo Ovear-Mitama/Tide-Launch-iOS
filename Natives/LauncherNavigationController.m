@@ -39,6 +39,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
 @property(nonatomic) int profileSelectedAt;
 @property(nonatomic) BOOL installOnly;
 @property(nonatomic) NSString *installOnlySuccessMessage;
+@property(nonatomic) NSString *installOnlyVersionId;
 
 @end
 
@@ -213,6 +214,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     [self fetchLocalVersionList];
     // Reload launcher_profiles.json
     [PLProfiles updateCurrent];
+    [self syncProfilesWithInstalledVersions];
     [self.versionPickerView reloadAllComponents];
     // Reload selected profile info
     self.profileSelectedAt = [PLProfiles.current.profiles.allKeys indexOfObject:PLProfiles.current.selectedProfileName];
@@ -301,6 +303,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     // A real launch must never be treated as an install-only (download center) task
     self.installOnly = NO;
     self.installOnlySuccessMessage = nil;
+    self.installOnlyVersionId = nil;
     self.installCompletion = nil;
     [self setInteractionEnabled:NO forDownloading:YES];
 
@@ -395,6 +398,11 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         if (self.installOnly) {
             // Download center: install only, do not launch the game.
             self.installOnly = NO;
+            NSString *installedVersionId = self.installOnlyVersionId;
+            self.installOnlyVersionId = nil;
+            if (installedVersionId.length) {
+                [self ensureProfileForInstalledVersion:installedVersionId];
+            }
             [self reloadProfileList];
             NSString *message = self.installOnlySuccessMessage ?: localize(@"download.install.success", nil);
             self.installOnlySuccessMessage = nil;
@@ -454,6 +462,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         return;
     }
     self.installOnly = YES;
+    self.installOnlyVersionId = version[@"id"];
     self.installOnlySuccessMessage = [NSString stringWithFormat:localize(@"download.install.version.success", nil), version[@"id"]];
     [self setInteractionEnabled:NO forDownloading:YES];
     self.task = [MinecraftResourceDownloadTask new];
@@ -463,6 +472,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
             dispatch_async(dispatch_get_main_queue(), ^{
                 weakSelf.installOnly = NO;
                 weakSelf.installOnlySuccessMessage = nil;
+                weakSelf.installOnlyVersionId = nil;
                 weakSelf.installCompletion = nil;
                 [weakSelf setInteractionEnabled:YES forDownloading:YES];
                 weakSelf.task = nil;
@@ -505,6 +515,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
             dispatch_async(dispatch_get_main_queue(), ^{
                 weakSelf.installOnly = NO;
                 weakSelf.installOnlySuccessMessage = nil;
+                weakSelf.installOnlyVersionId = nil;
                 weakSelf.installCompletion = nil;
                 [weakSelf setInteractionEnabled:YES forDownloading:YES];
                 weakSelf.task = nil;
@@ -520,6 +531,72 @@ static void *ProgressObserverContext = &ProgressObserverContext;
                 context:ProgressObserverContext];
         });
     });
+}
+
+#pragma mark - Profile synchronization for installed versions
+
+// Every runnable version directory gets a profile, so downloading a version from the
+// download center immediately makes it selectable in the version / profile picker.
+- (void)syncProfilesWithInstalledVersions {
+    NSMutableDictionary *profiles = PLProfiles.current.profiles;
+    if (![profiles isKindOfClass:NSMutableDictionary.class]) return;
+    NSString *versionsDir = [NSString stringWithFormat:@"%s/versions", getenv("GAME_DIR")];
+    BOOL changed = NO;
+    for (NSDictionary *version in localVersionList) {
+        NSString *versionId = version[@"id"];
+        if (![versionId isKindOfClass:NSString.class] || !versionId.length) continue;
+        // Loader versions (Fabric/Quilt/Forge...) declare inheritsFrom; their installer creates the profile
+        NSString *jsonPath = [versionsDir stringByAppendingPathComponent:[NSString stringWithFormat:@"%@/%@.json", versionId, versionId]];
+        NSData *jsonData = [NSData dataWithContentsOfFile:jsonPath];
+        if (jsonData.length > 0) {
+            id json = [NSJSONSerialization JSONObjectWithData:jsonData options:0 error:nil];
+            if ([json isKindOfClass:NSDictionary.class] && json[@"inheritsFrom"] != nil) continue;
+        }
+        BOOL hasProfile = NO;
+        for (NSString *key in profiles.allKeys) {
+            NSDictionary *profile = profiles[key];
+            if ([profile isKindOfClass:NSDictionary.class] && [profile[@"lastVersionId"] isEqualToString:versionId]) {
+                hasProfile = YES;
+                break;
+            }
+        }
+        if (hasProfile) continue;
+        NSString *name = versionId;
+        NSInteger suffix = 2;
+        while (profiles[name] != nil) {
+            name = [NSString stringWithFormat:@"%@ (%ld)", versionId, (long)suffix++];
+        }
+        profiles[name] = [@{@"name": name, @"lastVersionId": versionId, @"icon": @""} mutableCopy];
+        changed = YES;
+    }
+    if (changed) {
+        [PLProfiles.current save];
+    }
+}
+
+- (void)ensureProfileForInstalledVersion:(NSString *)versionId {
+    if (!versionId.length) return;
+    NSMutableDictionary *profiles = PLProfiles.current.profiles;
+    if (![profiles isKindOfClass:NSMutableDictionary.class]) return;
+    NSString *selected = nil;
+    for (NSString *key in profiles.allKeys) {
+        NSDictionary *profile = profiles[key];
+        if ([profile isKindOfClass:NSDictionary.class] && [profile[@"lastVersionId"] isEqualToString:versionId]) {
+            selected = key;
+            break;
+        }
+    }
+    if (!selected) {
+        NSString *name = versionId;
+        NSInteger suffix = 2;
+        while (profiles[name] != nil) {
+            name = [NSString stringWithFormat:@"%@ (%ld)", versionId, (long)suffix++];
+        }
+        profiles[name] = [@{@"name": name, @"lastVersionId": versionId, @"icon": @""} mutableCopy];
+        [PLProfiles.current save];
+        selected = name;
+    }
+    PLProfiles.current.selectedProfileName = selected;
 }
 
 - (void)invokeAfterJITEnabled:(void(^)(void))handler {
