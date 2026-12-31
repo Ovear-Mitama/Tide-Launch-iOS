@@ -91,11 +91,20 @@ static __weak MinecraftResourceDownloadTask *PLActiveDownloadTask = nil;
     NSUInteger fileSize = size > 0 ? size : 1;
     progress.kind = NSProgressKindFile;
     if (size > 0) progress.totalUnitCount = fileSize;
-    [self.progressList addObject:progress];
     [self.progress addChild:progress withPendingUnitCount:fileSize];
     self.progress.totalUnitCount += fileSize;
     self.textProgress.totalUnitCount = self.progress.totalUnitCount;
-    [self.fileList addObject:ctx[@"name"]];
+    NSString *name = ctx[@"name"];
+    // fileList/progressList back the progress table view. Downloads register
+    // from many background queues, so the two arrays are only mutated on the
+    // main thread: UIKit must never observe a half-updated list (which made it
+    // request a row past the end of the array: NSRangeException).
+    void (^append)(void) = ^{
+        [self.progressList addObject:progress];
+        [self.fileList addObject:name];
+        [[NSNotificationCenter defaultCenter] postNotificationName:PLDownloadTaskDidChangeNotification object:self];
+    };
+    if (NSThread.isMainThread) append(); else dispatch_async(dispatch_get_main_queue(), append);
 }
 
 // Starts (or restarts) one download attempt. On a transient failure it retries up
@@ -454,9 +463,14 @@ static __weak MinecraftResourceDownloadTask *PLActiveDownloadTask = nil;
     self.progress = [NSProgress new];
     // Push 1 byte so it won't accidentally finish after downloading assets index
     self.progress.totalUnitCount = 1;
-    [self.fileList removeAllObjects];
-    [self.progressList removeAllObjects];
-    [[NSNotificationCenter defaultCenter] postNotificationName:PLDownloadTaskDidChangeNotification object:self];
+    void (^resetLists)(void) = ^{
+        [self.fileList removeAllObjects];
+        [self.progressList removeAllObjects];
+        [[NSNotificationCenter defaultCenter] postNotificationName:PLDownloadTaskDidChangeNotification object:self];
+    };
+    // Same reason as in pl_registerProgress: only the main thread may touch the
+    // arrays shown by the progress table view.
+    if (NSThread.isMainThread) resetLists(); else dispatch_sync(dispatch_get_main_queue(), resetLists);
 }
 
 - (void)finishDownloadWithErrorString:(NSString *)error {

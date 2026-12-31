@@ -8,6 +8,7 @@ static void *TotalProgressObserverContext = &TotalProgressObserverContext;
 
 @interface DownloadProgressViewController ()
 @property NSInteger fileListCount;
+@property(nonatomic) BOOL observingTextProgress;
 @end
 
 @implementation DownloadProgressViewController
@@ -22,23 +23,54 @@ static void *TotalProgressObserverContext = &TotalProgressObserverContext;
     [super loadView];
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:self action:@selector(actionClose)];
     self.tableView.allowsSelection = NO;
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(taskDidChange:) name:PLDownloadTaskDidChangeNotification object:nil];
 
     // Load WFWorkflowProgressView
     dlopen("/System/Library/PrivateFrameworks/WorkflowUIServices.framework/WorkflowUIServices", RTLD_GLOBAL);
 }
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    
-[self.task.textProgress addObserver:self
-        forKeyPath:@"fractionCompleted"
-        options:NSKeyValueObservingOptionInitial
-        context:TotalProgressObserverContext];
+    if (self.observingTextProgress) return;
+    self.observingTextProgress = YES;
+    [self.task.textProgress addObserver:self
+            forKeyPath:@"fractionCompleted"
+            options:NSKeyValueObservingOptionInitial
+            context:TotalProgressObserverContext];
 }
 
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];
-    
-[self.task.textProgress removeObserver:self forKeyPath:@"fractionCompleted"];
+    if (!self.observingTextProgress) return;
+    self.observingTextProgress = NO;
+    @try {
+        [self.task.textProgress removeObserver:self forKeyPath:@"fractionCompleted" context:TotalProgressObserverContext];
+    } @catch (id anException) {}
+}
+
+// The number of rows the task can currently display. fileList/progressList are
+// only mutated on the main thread, but stay defensive about mismatched counts.
+- (NSInteger)rowCount {
+    return MIN(self.task.fileList.count, self.task.progressList.count);
+}
+
+// The task registers every queued file on the main thread and posts this
+// notification, so the table follows fileList/progressList even when the
+// fractionCompleted KVO fires before the arrays have been updated.
+- (void)taskDidChange:(NSNotification *)notification {
+    if (notification.object != self.task) return;
+    void (^refresh)(void) = ^{
+        NSInteger count = [self rowCount];
+        if (self.fileListCount != count) {
+            self.fileListCount = count;
+            [self.tableView reloadData];
+        }
+    };
+    if (NSThread.isMainThread) refresh(); else dispatch_async(dispatch_get_main_queue(), refresh);
 }
 
 - (void)actionClose {
@@ -61,10 +93,11 @@ static void *TotalProgressObserverContext = &TotalProgressObserverContext;
     } else if (context == TotalProgressObserverContext) {
         dispatch_async(dispatch_get_main_queue(), ^{
             self.title = progress.localizedDescription;
-            if (self.fileListCount != self.task.fileList.count) {
+            NSInteger count = [self rowCount];
+            if (self.fileListCount != count) {
+                self.fileListCount = count;
                 [self.tableView reloadData];
             }
-            self.fileListCount = self.task.fileList.count;
         });
     } else {
         [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
@@ -73,7 +106,7 @@ static void *TotalProgressObserverContext = &TotalProgressObserverContext;
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section
 {
-    return self.task.fileList.count;
+    return [self rowCount];
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
@@ -95,6 +128,16 @@ static void *TotalProgressObserverContext = &TotalProgressObserverContext;
         @try {
             [lastProgress removeObserver:self forKeyPath:@"fractionCompleted"];
         } @catch(id anException) {}
+    }
+
+    if (indexPath.row < 0 || indexPath.row >= [self rowCount]) {
+        // Defensive: never index past the arrays even if UIKit still holds a
+        // stale row count from an earlier reload.
+        cell.textLabel.text = @"";
+        cell.detailTextLabel.text = @"";
+        WFWorkflowProgressView *progressView = (id)cell.accessoryView;
+        [progressView reset];
+        return cell;
     }
 
     NSProgress *progress = self.task.progressList[indexPath.row];
