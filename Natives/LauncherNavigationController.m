@@ -27,6 +27,127 @@
 
 static void *ProgressObserverContext = &ProgressObserverContext;
 
+@interface PLDownloadRingButton : UIControl
+@property (nonatomic, assign) CGFloat progress;
+- (void)setProgress:(CGFloat)progress animated:(BOOL)animated;
+@end
+
+@implementation PLDownloadRingButton {
+    CAShapeLayer *_trackLayer;
+    CAShapeLayer *_ringLayer;
+    UIImageView *_glyphView;
+    CADisplayLink *_displayLink;
+    CGFloat _displayedProgress;
+    CGFloat _targetProgress;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor * _Nonnull(UITraitCollection * _Nonnull traitCollection) {
+            return traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ?
+                [UIColor colorWithWhite:0.17 alpha:0.96] : [UIColor colorWithWhite:1.0 alpha:0.96];
+        }];
+        self.layer.shadowColor = UIColor.blackColor.CGColor;
+        self.layer.shadowOpacity = 0.24;
+        self.layer.shadowRadius = 10;
+        self.layer.shadowOffset = CGSizeMake(0, 4);
+        self.accessibilityLabel = localize(@"download.list.active", nil);
+        self.accessibilityTraits = UIAccessibilityTraitButton;
+
+        _trackLayer = [CAShapeLayer layer];
+        _trackLayer.fillColor = UIColor.clearColor.CGColor;
+        _trackLayer.strokeColor = [LauncherTheme.accentColor colorWithAlphaComponent:0.16].CGColor;
+        _trackLayer.lineWidth = 3.5;
+        _trackLayer.lineCap = kCALineCapRound;
+        [self.layer addSublayer:_trackLayer];
+
+        _ringLayer = [CAShapeLayer layer];
+        _ringLayer.fillColor = UIColor.clearColor.CGColor;
+        _ringLayer.strokeColor = LauncherTheme.accentColor.CGColor;
+        _ringLayer.lineWidth = 3.5;
+        _ringLayer.lineCap = kCALineCapRound;
+        _ringLayer.strokeEnd = 0;
+        [self.layer addSublayer:_ringLayer];
+
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightBold];
+        _glyphView = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"arrow.down" withConfiguration:cfg]];
+        _glyphView.tintColor = LauncherTheme.accentColor;
+        _glyphView.contentMode = UIViewContentModeCenter;
+        [self addSubview:_glyphView];
+        [self updateRingPath];
+    }
+    return self;
+}
+
+- (void)updateRingPath {
+    self.layer.cornerRadius = CGRectGetWidth(self.bounds) / 2.0;
+    CGFloat centerX = CGRectGetWidth(self.bounds) / 2.0;
+    CGFloat centerY = CGRectGetHeight(self.bounds) / 2.0;
+    CGFloat radius = MIN(centerX, centerY) - 4.5;
+    UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(centerX, centerY) radius:radius startAngle:-M_PI_2 endAngle:M_PI * 1.5 clockwise:YES];
+    _trackLayer.path = path.CGPath;
+    _ringLayer.path = path.CGPath;
+    _glyphView.frame = self.bounds;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    [self updateRingPath];
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+    [super traitCollectionDidChange:previousTraitCollection];
+    _trackLayer.strokeColor = [LauncherTheme.accentColor colorWithAlphaComponent:0.16].CGColor;
+    _ringLayer.strokeColor = LauncherTheme.accentColor.CGColor;
+}
+
+- (void)setHighlighted:(BOOL)highlighted {
+    [super setHighlighted:highlighted];
+    [UIView animateWithDuration:0.14 animations:^{
+        self.transform = highlighted ? CGAffineTransformMakeScale(0.9, 0.9) : CGAffineTransformIdentity;
+    }];
+}
+
+- (void)setProgress:(CGFloat)progress {
+    [self setProgress:progress animated:NO];
+}
+
+- (void)setProgress:(CGFloat)progress animated:(BOOL)animated {
+    _targetProgress = MIN(1.0, MAX(0.0, progress));
+    if (!animated) {
+        [_displayLink invalidate];
+        _displayLink = nil;
+        _displayedProgress = _targetProgress;
+        _ringLayer.strokeEnd = _displayedProgress;
+        return;
+    }
+    if (_displayLink == nil) {
+        _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
+        [_displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    }
+}
+
+- (void)tick:(CADisplayLink *)link {
+    CGFloat diff = _targetProgress - _displayedProgress;
+    if (fabs(diff) < 0.003) {
+        _displayedProgress = _targetProgress;
+        _ringLayer.strokeEnd = _displayedProgress;
+        [_displayLink invalidate];
+        _displayLink = nil;
+        return;
+    }
+    _displayedProgress += diff * 0.16;
+    _ringLayer.strokeEnd = _displayedProgress;
+}
+
+- (void)dealloc {
+    [_displayLink invalidate];
+}
+
+@end
+
+
 @interface LauncherNavigationController () <UIDocumentPickerDelegate, UIPickerViewDataSource, PLPickerViewDelegate, UIPopoverPresentationControllerDelegate> {
 }
 
@@ -41,6 +162,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
 @property(nonatomic) BOOL installOnly;
 @property(nonatomic) NSString *installOnlySuccessMessage;
 @property(nonatomic) NSString *installOnlyVersionId;
+@property(nonatomic, strong) PLDownloadRingButton *downloadRingButton;
 
 @end
 
@@ -134,6 +256,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         [targetToolbar addSubview:self.progressText];
     }
 
+    [self setupDownloadRingButton];
     [self fetchRemoteVersionList];
     [NSNotificationCenter.defaultCenter addObserver:self
         selector:@selector(receiveNotification:) 
@@ -265,6 +388,43 @@ static void *ProgressObserverContext = &ProgressObserverContext;
 
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentAtURL:(NSURL *)url {
     [self enterModInstallerWithPath:url.path hitEnterAfterWindowShown:NO];
+}
+
+- (void)setupDownloadRingButton {
+    if (self.downloadRingButton) {
+        return;
+    }
+    PLDownloadRingButton *ring = [[PLDownloadRingButton alloc] initWithFrame:CGRectMake(0, 0, 42, 42)];
+    ring.translatesAutoresizingMaskIntoConstraints = NO;
+    [ring addTarget:self action:@selector(performInstallOrShowDetails:) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:ring];
+    UILayoutGuide *barGuide = self.navigationBar.layoutMarginsGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [ring.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12],
+        [ring.centerYAnchor constraintEqualToAnchor:self.navigationBar.bottomAnchor constant:-22],
+        [ring.widthAnchor constraintEqualToConstant:42],
+        [ring.heightAnchor constraintEqualToConstant:42],
+    ]];
+    (void)barGuide;
+    ring.hidden = YES;
+    self.downloadRingButton = ring;
+}
+
+- (void)setTask:(MinecraftResourceDownloadTask *)task {
+    _task = task;
+    if (task == nil) {
+        [self.downloadRingButton setProgress:0 animated:NO];
+        self.downloadRingButton.hidden = YES;
+        return;
+    }
+    self.downloadRingButton.hidden = NO;
+    [self.downloadRingButton setProgress:task.progress.fractionCompleted animated:NO];
+    self.downloadRingButton.transform = CGAffineTransformMakeScale(0.55, 0.55);
+    self.downloadRingButton.alpha = 0;
+    [UIView animateWithDuration:0.45 delay:0 usingSpringWithDamping:0.68 initialSpringVelocity:0.7 options:UIViewAnimationOptionAllowUserInteraction animations:^{
+        self.downloadRingButton.transform = CGAffineTransformIdentity;
+        self.downloadRingButton.alpha = 1;
+    } completion:nil];
 }
 
 - (void)setInteractionEnabled:(BOOL)enabled forDownloading:(BOOL)downloading {
@@ -409,6 +569,9 @@ static void *ProgressObserverContext = &ProgressObserverContext;
 
     dispatch_async(dispatch_get_main_queue(), ^{
         self.progressText.text = progress.localizedAdditionalDescription;
+        if (self.task != nil) {
+            [self.downloadRingButton setProgress:self.task.progress.fractionCompleted animated:YES];
+        }
 
         if (!progress.finished) return;
         [self.progressVC dismissModalViewControllerAnimated:NO];

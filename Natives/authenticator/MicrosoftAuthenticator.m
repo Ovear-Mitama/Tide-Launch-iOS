@@ -316,4 +316,69 @@ typedef void(^XSTSCallback)(NSString *xsts, NSString *uhs);
     return [MicrosoftAuthenticator tokenDataOfProfile:self.authData[@"xuid"]];
 }
 
++ (void)uploadSkinData:(NSData *)pngData variant:(NSString *)variant callback:(void (^)(NSString *))callback {
+    void (^finish)(NSString *) = ^(NSString *errorMessage) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (callback) {
+                callback(errorMessage);
+            }
+        });
+    };
+    NSString *token = nil;
+    BaseAuthenticator *current = BaseAuthenticator.current;
+    if ([current isKindOfClass:MicrosoftAuthenticator.class] && [current.authData[@"accessToken"] isKindOfClass:NSString.class]) {
+        token = current.authData[@"accessToken"];
+    }
+    if (token.length == 0 || [token isEqualToString:@"offline"]) {
+        finish(localize(@"skin.error.not_online", nil));
+        return;
+    }
+    if (pngData.length == 0) {
+        finish(localize(@"skin.error.invalid", nil));
+        return;
+    }
+    NSDictionary *body = @{
+        @"variant": [variant isEqualToString:@"slim"] ? @"slim" : @"classic",
+        @"url": [@"data:image/png;base64," stringByAppendingString:[pngData base64EncodedStringWithOptions:0]],
+    };
+    NSError *jsonError = nil;
+    NSData *bodyData = [NSJSONSerialization dataWithJSONObject:body options:0 error:&jsonError];
+    if (bodyData == nil) {
+        finish(jsonError.localizedDescription ?: localize(@"skin.error.generic", nil));
+        return;
+    }
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://api.minecraftservices.com/minecraft/profile/skins"]];
+    request.HTTPMethod = @"PUT";
+    request.timeoutInterval = 45;
+    request.HTTPBody = bodyData;
+    [request setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
+    [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+    [[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        if (error != nil) {
+            finish(error.localizedDescription);
+            return;
+        }
+        NSInteger statusCode = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+        if (statusCode >= 200 && statusCode < 300) {
+            finish(nil);
+            return;
+        }
+        NSString *serverMessage = nil;
+        if (data.length > 0) {
+            id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            if ([json isKindOfClass:NSDictionary.class]) {
+                id candidate = json[@"errorMessage"] ?: json[@"message"] ?: json[@"error"];
+                if ([candidate isKindOfClass:NSString.class]) {
+                    serverMessage = candidate;
+                }
+            }
+        }
+        if (statusCode == 401) {
+            serverMessage = localize(@"skin.error.not_online", nil);
+        }
+        finish(serverMessage.length > 0 ? serverMessage : [NSString stringWithFormat:@"%@ (HTTP %ld)", localize(@"skin.error.generic", nil), (long)statusCode]);
+    }] resume];
+}
+
 @end

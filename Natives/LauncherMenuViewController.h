@@ -16,6 +16,7 @@
 @property(nonatomic) UIButton *accountButton;
 @property(nonatomic) UIBarButtonItem *accountBtnItem;
 @property(nonatomic) BOOL isInitialVc;
+@property(nonatomic) BOOL sidebarCollapseButtonHidden;
 
 - (void)restoreHighlightedSelection;
 - (void)selectAccount:(UIButton *)sender;

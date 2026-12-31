@@ -168,6 +168,7 @@ add_executable(AngelAuraAmethyst
   ModManageViewController.m
   PickTextField.m
   PLLogOutputView.m
+  VersionPickerViewController.m
   PLPickerView.m
   PLPreferences.m
   PLPrefTableViewController.m

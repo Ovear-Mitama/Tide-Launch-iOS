@@ -548,3 +548,36 @@
 
 "download.list.active" = "Downloading";
 "download.modpack.success" = "Modpack downloaded successfully. Select its profile on the home page.";
+
+"Close" = "Close";
+"home.sidebar.toggle" = "Show sidebar";
+"home.sidebar.collapse" = "Hide sidebar";
+"home.version_picker.title" = "Select Version";
+"home.version_picker.change_icon" = "Change icon";
+"home.version_picker.no_version" = "No version installed";
+"download.progress.preparing" = "Preparing…";
+"download.progress.speed" = "Speed %@/s";
+"download.progress.eta" = "%@ left";
+"download.progress.cancelling" = "Cancelling…";
+"download.progress.done" = "Done";
+"home.version_icon.title" = "Instance Icon";
+"home.version_icon.auto" = "Auto (from version)";
+"home.version_icon.vanilla" = "Vanilla";
+"home.version_icon.fabric" = "Fabric";
+"home.version_icon.quilt" = "Quilt";
+"home.version_icon.forge" = "Forge";
+"home.version_icon.neoforge" = "NeoForge";
+"home.version_icon.optifine" = "OptiFine";
+
+"skin.change.title" = "Change Skin";
+"skin.change.subtitle" = "Upload a PNG skin for this account";
+"skin.variant.title" = "Choose Skin Model";
+"skin.variant.message" = "Classic (Steve) or Slim (Alex)?";
+"skin.variant.classic" = "Classic";
+"skin.variant.slim" = "Slim";
+"skin.uploading" = "Uploading skin…";
+"skin.success.title" = "Skin Updated";
+"skin.success.message" = "Your new skin will show up the next time you join a world.";
+"skin.error.not_online" = "Sign in with a Microsoft account to change your skin.";
+"skin.error.invalid" = "Please choose a valid 64x64 or 64x32 PNG skin file.";
+"skin.error.generic" = "Skin upload failed.";

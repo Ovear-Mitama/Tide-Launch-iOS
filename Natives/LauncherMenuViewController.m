@@ -13,6 +13,7 @@
 #import "AutoLoaderInstallViewController.h"
 #import "ModManageViewController.h"
 #import "PLProfiles.h"
+#import "LauncherSplitViewController.h"
 #import "UIButton+AFNetworking.h"
 #import "UIImageView+AFNetworking.h"
 #import "UIKit+hook.h"
@@ -50,14 +51,84 @@
 
 @end
 
+// Sidebar header: avatar + user name at the top-left corner, plus a small
+// collapse button that replaces the native display-mode bar button.
+@interface PLSidebarHeaderView : UIView
+@property(nonatomic, strong) UIImageView *avatarView;
+@property(nonatomic, strong) UILabel *nameLabel;
+@property(nonatomic, strong) UILabel *subtitleLabel;
+@property(nonatomic, strong) UIButton *tapButton;
+@property(nonatomic, strong) UIButton *collapseButton;
+@end
+
+@implementation PLSidebarHeaderView
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.backgroundColor = UIColor.clearColor;
+
+        self.tapButton = [UIButton buttonWithType:UIButtonTypeCustom];
+        [self addSubview:self.tapButton];
+
+        self.avatarView = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"DefaultAccount"]];
+        self.avatarView.contentMode = UIViewContentModeScaleAspectFill;
+        self.avatarView.clipsToBounds = YES;
+        self.avatarView.layer.cornerRadius = 22;
+        self.avatarView.layer.cornerCurve = kCACornerCurveContinuous;
+        self.avatarView.backgroundColor = [LauncherTheme.accentColor colorWithAlphaComponent:0.12];
+        [self addSubview:self.avatarView];
+
+        self.nameLabel = [UILabel new];
+        self.nameLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+        self.nameLabel.textColor = UIColor.labelColor;
+        self.nameLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+        [self addSubview:self.nameLabel];
+
+        self.subtitleLabel = [UILabel new];
+        self.subtitleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+        self.subtitleLabel.textColor = UIColor.secondaryLabelColor;
+        self.subtitleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+        [self addSubview:self.subtitleLabel];
+
+        UIButton *collapse = [UIButton buttonWithType:UIButtonTypeSystem];
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold];
+        [collapse setImage:[UIImage systemImageNamed:@"sidebar.left" withConfiguration:cfg] forState:UIControlStateNormal];
+        collapse.tintColor = UIColor.secondaryLabelColor;
+        collapse.backgroundColor = [UIColor tertiarySystemFillColor];
+        collapse.layer.cornerRadius = 15;
+        collapse.layer.cornerCurve = kCACornerCurveContinuous;
+        collapse.accessibilityLabel = localize(@"home.sidebar.collapse", nil);
+        self.collapseButton = collapse;
+        [self addSubview:collapse];
+    }
+    return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w = self.bounds.size.width;
+    CGFloat h = self.bounds.size.height;
+    self.tapButton.frame = self.bounds;
+    self.avatarView.frame = CGRectMake(16, (h - 44) / 2.0, 44, 44);
+    CGFloat cb = 30;
+    self.collapseButton.frame = CGRectMake(w - 16 - cb, (h - cb) / 2.0, cb, cb);
+    CGFloat textX = CGRectGetMaxX(self.avatarView.frame) + 12;
+    CGFloat textW = MAX(0, w - textX - (16 + cb + 8));
+    self.nameLabel.frame = CGRectMake(textX, h / 2.0 - 21, textW, 21);
+    self.subtitleLabel.frame = CGRectMake(textX, h / 2.0 + 1, textW, 17);
+}
+
+@end
+
 @interface LauncherMenuViewController()
 @property(nonatomic) NSMutableArray<LauncherMenuCustomItem*> *options;
 @property(nonatomic) UILabel *statusLabel;
 @property(nonatomic) int lastSelectedIndex;
-@property(nonatomic) NSInteger accountRowIndex;
 @property(nonatomic) NSInteger instanceRowIndex;
 @property(nonatomic) NSInteger profilesRowIndex;
 @property(nonatomic) NSInteger downloadRowIndex;
+@property(nonatomic, strong) PLSidebarHeaderView *sidebarHeader;
 @end
 
 @implementation LauncherMenuViewController
@@ -81,16 +152,6 @@
 
     // Landing page (home) - no section header above the first entry
     [options addObject:[LauncherMenuCustomItem vcClass:LauncherNewsViewController.class]];
-
-    // ---- Account
-    [options addObject:[LauncherMenuCustomItem sectionHeader:localize(@"home.section.account", nil)]];
-    self.accountRowIndex = options.count;
-    [options addObject:[LauncherMenuCustomItem
-                         title:localize(@"home.account.none.title", nil)
-                     imageName:@"person.fill"
-                        action:^{
-        [weakSelf openAccountSelectorForRow:weakSelf.accountRowIndex];
-    }]];
 
     // ---- Game
     [options addObject:[LauncherMenuCustomItem sectionHeader:localize(@"home.section.game", nil)]];
@@ -172,6 +233,16 @@
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     // Sidebar: subtle contrast against the content pane
     self.tableView.backgroundColor = UIColor.secondarySystemBackgroundColor;
+
+    // Top-left user header (avatar + name) — replaces the old "Account" row
+    // and the native navigation bar of the sidebar.
+    PLSidebarHeaderView *header = [[PLSidebarHeaderView alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, 78)];
+    header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [header.tapButton addTarget:self action:@selector(selectAccount:) forControlEvents:UIControlEventTouchUpInside];
+    [header.collapseButton addTarget:self action:@selector(actionCollapseSidebar) forControlEvents:UIControlEventTouchUpInside];
+    self.sidebarHeader = header;
+    self.tableView.tableHeaderView = header;
+    [self updateSidebarHeader];
     
     self.navigationController.toolbarHidden = NO;
     UIActivityIndicatorViewStyle indicatorStyle = UIActivityIndicatorViewStyleMedium;
@@ -222,6 +293,72 @@
     [super viewWillAppear:animated];
     [self.tableView reloadData];
     [self restoreHighlightedSelection];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    UIView *header = self.tableView.tableHeaderView;
+    if (header != nil) {
+        CGFloat width = self.tableView.bounds.size.width;
+        if (fabs(header.frame.size.width - width) > 0.5) {
+            CGRect frame = header.frame;
+            frame.size.width = width;
+            header.frame = frame;
+            self.tableView.tableHeaderView = header;
+        }
+    }
+}
+
+- (void)setSidebarCollapseButtonHidden:(BOOL)hidden {
+    _sidebarCollapseButtonHidden = hidden;
+    self.sidebarHeader.collapseButton.hidden = hidden;
+}
+
+- (void)actionCollapseSidebar {
+    if ([self.splitViewController isKindOfClass:LauncherSplitViewController.class]) {
+        [(LauncherSplitViewController *)self.splitViewController hideSidebar];
+    }
+}
+
+- (void)updateSidebarHeader {
+    PLSidebarHeaderView *header = self.sidebarHeader;
+    if (header == nil) return;
+    header.collapseButton.hidden = self.sidebarCollapseButtonHidden;
+    NSDictionary *selected = BaseAuthenticator.current.authData;
+    if (selected == nil) {
+        header.nameLabel.text = localize(@"home.account.none.title", nil);
+        header.subtitleLabel.text = localize(@"home.account.none.subtitle", nil);
+        [header.avatarView cancelImageDownloadTask];
+        header.avatarView.image = [UIImage imageNamed:@"DefaultAccount"];
+        return;
+    }
+    NSString *username = [selected[@"username"] isKindOfClass:NSString.class] ? selected[@"username"] : @"";
+    BOOL isDemo = [username hasPrefix:@"Demo."];
+    if (isDemo) {
+        username = [username substringFromIndex:5];
+    }
+    id subtitle;
+    if (isDemo) {
+        subtitle = localize(@"login.option.demo", nil);
+    } else if (selected[@"xboxGamertag"] == nil) {
+        subtitle = localize(@"login.option.local", nil);
+    } else {
+        subtitle = selected[@"xboxGamertag"];
+    }
+    header.nameLabel.text = username;
+    header.subtitleLabel.text = [subtitle isKindOfClass:NSString.class] ? subtitle : @"";
+
+    NSString *pic = selected[@"profilePicURL"];
+    NSString *picURL = nil;
+    if ([pic isKindOfClass:NSString.class] && pic.length > 0) {
+        picURL = [pic stringByReplacingOccurrencesOfString:@"\\/" withString:@"/"];
+    }
+    [header.avatarView cancelImageDownloadTask];
+    if (picURL != nil) {
+        [header.avatarView setImageWithURL:[NSURL URLWithString:picURL] placeholderImage:[UIImage imageNamed:@"DefaultAccount"]];
+    } else {
+        header.avatarView.image = [UIImage imageNamed:@"DefaultAccount"];
+    }
 }
 
 - (UIBarButtonItem *)drawAccountButton {
@@ -302,7 +439,7 @@
     if (item.isSectionHeader) {
         return 32;
     }
-    if (indexPath.row == self.accountRowIndex || indexPath.row == self.instanceRowIndex) {
+    if (indexPath.row == self.instanceRowIndex) {
         return 54;
     }
     return 46;
@@ -330,7 +467,7 @@
         return cell;
     }
 
-    BOOL isDynamicRow = (indexPath.row == self.accountRowIndex || indexPath.row == self.instanceRowIndex);
+    BOOL isDynamicRow = (indexPath.row == self.instanceRowIndex);
     NSString *identifier = isDynamicRow ? @"dynamicCell" : @"cell";
     LauncherMenuCell *cell = [tableView dequeueReusableCellWithIdentifier:identifier];
     if (cell == nil) {
@@ -346,30 +483,7 @@
 
     cell.detailTextLabel.text = nil;
     cell.textLabel.text = item.title;
-    if (indexPath.row == self.accountRowIndex) {
-        // Same content as the home page "account" card, now in the sidebar
-        NSDictionary *account = BaseAuthenticator.current.authData;
-        if (account != nil) {
-            NSString *username = account[@"username"] ?: @"";
-            BOOL isDemo = [username hasPrefix:@"Demo."];
-            if (isDemo) {
-                username = [username substringFromIndex:5];
-            }
-            id subtitle;
-            if (isDemo) {
-                subtitle = localize(@"login.option.demo", nil);
-            } else if (account[@"xboxGamertag"] == nil) {
-                subtitle = localize(@"login.option.local", nil);
-            } else {
-                subtitle = account[@"xboxGamertag"];
-            }
-            cell.textLabel.text = username;
-            cell.detailTextLabel.text = [subtitle isKindOfClass:NSString.class] ? subtitle : @"";
-        } else {
-            cell.textLabel.text = localize(@"home.account.none.title", nil);
-            cell.detailTextLabel.text = localize(@"home.account.none.subtitle", nil);
-        }
-    } else if (indexPath.row == self.instanceRowIndex) {
+    if (indexPath.row == self.instanceRowIndex) {
         // "Current instance" card, showing the active profile's name and version
         NSDictionary *profile = PLProfiles.current.selectedProfile;
         if (profile != nil) {
@@ -381,20 +495,10 @@
         }
     }
     
-    NSString *accountPicURL = nil;
-    if (indexPath.row == self.accountRowIndex) {
-        NSString *pic = BaseAuthenticator.current.authData[@"profilePicURL"];
-        if ([pic isKindOfClass:NSString.class] && pic.length > 0) {
-            accountPicURL = [pic stringByReplacingOccurrencesOfString:@"\\/" withString:@"/"];
-        }
-    }
     [cell.imageView cancelImageDownloadTask];
-    UIImage *origImage = [UIImage systemImageNamed:item.imageName];
-    if (accountPicURL != nil) {
-        // Prefer the account's own avatar (Xbox gamerpic or MC head fallback).
-        cell.imageView.layer.magnificationFilter = kCAFilterLinear;
-        cell.imageView.layer.minificationFilter = kCAFilterLinear;
-        [cell.imageView setImageWithURL:[NSURL URLWithString:accountPicURL] placeholderImage:[UIImage imageNamed:@"DefaultAccount"]];
+    UIImage *origImage = item.imageName.length > 0 ? [UIImage systemImageNamed:item.imageName] : nil;
+    if (item.imageName.length == 0) {
+        cell.imageView.image = nil;
     } else if (origImage) {
         UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(40, 40)];
         UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext*_Nonnull myContext) {
@@ -407,6 +511,14 @@
         cell.imageView.layer.minificationFilter = kCAFilterNearest;
         cell.imageView.image = [UIImage imageNamed:item.imageName];
         cell.imageView.image = [cell.imageView.image _imageWithSize:CGSizeMake(40, 40)];
+    }
+    if (indexPath.row == self.instanceRowIndex) {
+        // The current instance uses its game/loader icon (vanilla grass block
+        // by default, loader badge when detected, user override when set).
+        NSDictionary *profile = PLProfiles.current.selectedProfile;
+        NSString *versionId = [profile[@"lastVersionId"] isKindOfClass:NSString.class] ? profile[@"lastVersionId"] : nil;
+        NSString *iconKey = [profile[@"icon"] isKindOfClass:NSString.class] ? profile[@"icon"] : nil;
+        cell.imageView.image = [LauncherTheme versionIconForVersionId:versionId iconKey:iconKey];
     }
     // Drive the highlight explicitly so the accent colors are applied on the
     // very first tap (the table's own selection state lags behind reloadData).
@@ -432,17 +544,20 @@
             [contentNavigationController setViewControllers:selected.vcArray animated:NO];
             self.lastSelectedIndex = indexPath.row;
         }
-        // The home page has no account button: the account entry
-        // lives in the sidebar now, so keep the home pane clean.
-        if ([selected.vcArray[0] isKindOfClass:LauncherNewsViewController.class]) {
-            selected.vcArray[0].navigationItem.rightBarButtonItem = nil;
-        } else {
-            selected.vcArray[0].navigationItem.rightBarButtonItem = self.accountBtnItem;
-        }
-        selected.vcArray[0].navigationItem.leftBarButtonItem = self.splitViewController.displayModeButtonItem;
-        selected.vcArray[0].navigationItem.leftItemsSupplementBackButton = true;
+        // The user badge in the top-left corner and the download ring in the
+        // top-right corner are managed by the split view controller.
+        selected.vcArray[0].navigationItem.rightBarButtonItem = nil;
         [self.tableView reloadData];
         [self restoreHighlightedSelection];
+        if ([self.splitViewController isKindOfClass:LauncherSplitViewController.class]) {
+            LauncherSplitViewController *split = (LauncherSplitViewController *)self.splitViewController;
+            if (!split.isCollapsed && split.preferredSplitBehavior == UISplitViewControllerSplitBehaviorOverlay && [split isSidebarShown]) {
+                // Portrait: the sidebar was an overlay; tuck it away after the pick.
+                [split hideSidebar];
+            } else {
+                [split refreshChrome];
+            }
+        }
     }
 }
 
@@ -474,25 +589,53 @@
     [self presentViewController:vc animated:YES completion:nil];
 }
 
+- (UIImage *)circularThumbnailFromImage:(UIImage *)image diameter:(CGFloat)diameter {
+    if (image == nil) {
+        return nil;
+    }
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(diameter, diameter)];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext * _Nonnull context) {
+        CGContextRef c = context.CGContext;
+        CGContextAddEllipseInRect(c, CGRectMake(0, 0, diameter, diameter));
+        CGContextClip(c);
+        CGSize imgSize = image.size;
+        if (imgSize.width <= 0 || imgSize.height <= 0) {
+            return;
+        }
+        CGFloat scale = MAX(diameter / imgSize.width, diameter / imgSize.height);
+        CGFloat w = imgSize.width * scale;
+        CGFloat h = imgSize.height * scale;
+        [image drawInRect:CGRectMake((diameter - w) / 2.0, (diameter - h) / 2.0, w, h)];
+    }];
+}
+
 - (void)updateAccountInfo {
     NSDictionary *selected = BaseAuthenticator.current.authData;
     CGSize size = CGSizeMake(contentNavigationController.view.frame.size.width, contentNavigationController.view.frame.size.height);
     
     if (selected == nil) {
         if((size.width / 3) > 200) {
-            [self.accountButton setAttributedTitle:[[NSAttributedString alloc] initWithString:localize(@"login.option.select", nil)] forState:UIControlStateNormal];
+            NSAttributedString *selectTitle = [[NSAttributedString alloc] initWithString:localize(@"login.option.select", nil) attributes:@{
+                NSFontAttributeName: [UIFont systemFontOfSize:14 weight:UIFontWeightMedium],
+                NSForegroundColorAttributeName: UIColor.secondaryLabelColor
+            }];
+            [self.accountButton setAttributedTitle:selectTitle forState:UIControlStateNormal];
         } else {
             [self.accountButton setAttributedTitle:(NSAttributedString *)@"" forState:UIControlStateNormal];
         }
-        [self.accountButton setImage:[UIImage imageNamed:@"DefaultAccount"] forState:UIControlStateNormal];
+        [self.accountButton setImage:[self circularThumbnailFromImage:[UIImage imageNamed:@"DefaultAccount"] diameter:30] forState:UIControlStateNormal];
         [self.accountButton sizeToFit];
         [self.tableView reloadData];
+        [self updateSidebarHeader];
         return;
     }
 
     // Remove the prefix "Demo." if there is
     BOOL isDemo = [selected[@"username"] hasPrefix:@"Demo."];
-    NSMutableAttributedString *title = [[NSMutableAttributedString alloc] initWithString:[selected[@"username"] substringFromIndex:(isDemo?5:0)]];
+    NSMutableAttributedString *title = [[NSMutableAttributedString alloc] initWithString:[selected[@"username"] substringFromIndex:(isDemo?5:0)] attributes:@{
+        NSFontAttributeName: [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold],
+        NSForegroundColorAttributeName: UIColor.labelColor
+    }];
 
     // Check if we're switching between demo and full mode
     BOOL shouldUpdateProfiles = (getenv("DEMO_LOCK")!=NULL) != isDemo;
@@ -513,7 +656,10 @@
         subtitle = selected[@"xboxGamertag"];
     }
 
-    subtitle = [[NSAttributedString alloc] initWithString:subtitle attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:12]}];
+    subtitle = [[NSAttributedString alloc] initWithString:subtitle attributes:@{
+        NSFontAttributeName: [UIFont systemFontOfSize:11 weight:UIFontWeightMedium],
+        NSForegroundColorAttributeName: UIColor.secondaryLabelColor
+    }];
     [title appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n" attributes:nil]];
     [title appendAttributedString:subtitle];
     
@@ -523,11 +669,29 @@
         [self.accountButton setAttributedTitle:(NSAttributedString *)@"" forState:UIControlStateNormal];
     }
     
-    // TODO: Add caching mechanism for profile pictures
-    NSURL *url = [NSURL URLWithString:[selected[@"profilePicURL"] stringByReplacingOccurrencesOfString:@"\\/" withString:@"/"]];
+    // Circular 30x30 avatar thumbnail for the top bar (placeholder first, then remote picture)
+    NSString *pic = [selected[@"profilePicURL"] isKindOfClass:NSString.class] ? selected[@"profilePicURL"] : nil;
+    NSURL *url = pic.length > 0 ? [NSURL URLWithString:[pic stringByReplacingOccurrencesOfString:@"\\/" withString:@"/"]] : nil;
     UIImage *placeholder = [UIImage imageNamed:@"DefaultAccount"];
-    [self.accountButton setImageForState:UIControlStateNormal withURL:url placeholderImage:placeholder];
-    [self.accountButton.imageView setImageWithURL:url placeholderImage:placeholder];
+    [self.accountButton setImage:[self circularThumbnailFromImage:placeholder diameter:30] forState:UIControlStateNormal];
+    if (url != nil) {
+        NSString *accountName = selected[@"username"];
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSData *data = [NSData dataWithContentsOfURL:url];
+            UIImage *remoteImage = data.length > 0 ? [UIImage imageWithData:data] : nil;
+            if (remoteImage == nil) {
+                return;
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                NSDictionary *current = BaseAuthenticator.current.authData;
+                if (![current[@"username"] isEqual:accountName]) {
+                    return;
+                }
+                [self.accountButton setImage:[self circularThumbnailFromImage:remoteImage diameter:30] forState:UIControlStateNormal];
+                [self.accountButton sizeToFit];
+            });
+        });
+    }
     [self.accountButton sizeToFit];
 
     // Update profiles and local version list if needed
@@ -543,6 +707,7 @@
     }
     // Keep the sidebar "Account" row in sync with the current account
     [self.tableView reloadData];
+    [self updateSidebarHeader];
 }
 
 - (void)displayProgress:(NSString *)status {

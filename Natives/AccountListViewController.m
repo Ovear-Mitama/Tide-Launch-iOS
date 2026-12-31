@@ -1,4 +1,5 @@
 #import <AuthenticationServices/AuthenticationServices.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #import "authenticator/BaseAuthenticator.h"
 #import "AccountListViewController.h"
@@ -8,10 +9,11 @@
 #import "ios_uikit_bridge.h"
 #import "utils.h"
 
-@interface AccountListViewController()<ASWebAuthenticationPresentationContextProviding>
+@interface AccountListViewController()<ASWebAuthenticationPresentationContextProviding, UIDocumentPickerDelegate>
 
 @property(nonatomic, strong) NSMutableArray *accountList;
 @property(nonatomic) ASWebAuthenticationSession *authVC;
+@property(nonatomic) BOOL showsSkinRow;
 
 @end
 
@@ -40,11 +42,12 @@
     }
 
     [self.tableView setSeparatorStyle:UITableViewCellSeparatorStyleSingleLine];
+    self.showsSkinRow = [BaseAuthenticator.current isKindOfClass:MicrosoftAuthenticator.class];
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section
 {
-    return self.accountList.count + 1;
+    return self.accountList.count + 1 + (self.showsSkinRow ? 1 : 0);
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
@@ -58,6 +61,15 @@
     if (indexPath.row == self.accountList.count) {
         cell.imageView.image = [UIImage imageNamed:@"IconAdd"];
         cell.textLabel.text = localize(@"login.option.add", nil);
+        return cell;
+    }
+
+    if (indexPath.row > self.accountList.count) {
+        // Change skin row (shown for online Microsoft accounts)
+        cell.imageView.contentMode = UIViewContentModeCenter;
+        cell.imageView.image = [UIImage systemImageNamed:@"paintbrush.fill"];
+        cell.textLabel.text = localize(@"skin.change.title", nil);
+        cell.detailTextLabel.text = localize(@"skin.change.subtitle", nil);
         return cell;
     }
 
@@ -87,6 +99,11 @@
 
     if (indexPath.row == self.accountList.count) {
         [self actionAddAccount:cell];
+        return;
+    }
+
+    if (indexPath.row > self.accountList.count) {
+        [self actionChangeSkin];
         return;
     }
 
@@ -124,11 +141,71 @@
 
 - (UITableViewCellEditingStyle)tableView:(UITableView *)tableView editingStyleForRowAtIndexPath:(NSIndexPath *)indexPath
 {
-    if (indexPath.row == self.accountList.count) {
+    if (indexPath.row >= self.accountList.count) {
         return UITableViewCellEditingStyleNone;
     } else {
         return UITableViewCellEditingStyleDelete;
     }
+}
+
+#pragma mark - Skin
+
+- (void)actionChangeSkin {
+    UIDocumentPickerViewController *picker;
+    if (@available(iOS 14.0, *)) {
+        picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypePNG] asCopy:YES];
+    } else {
+        picker = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[@"public.png"] inMode:UIDocumentPickerModeImport];
+    }
+    picker.delegate = self;
+    picker.allowsMultipleSelection = NO;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSURL *url = urls.firstObject;
+    if (url == nil) {
+        return;
+    }
+    BOOL secured = [url startAccessingSecurityScopedResource];
+    NSData *data = [NSData dataWithContentsOfURL:url];
+    if (secured) {
+        [url stopAccessingSecurityScopedResource];
+    }
+    UIImage *image = data.length > 0 ? [UIImage imageWithData:data] : nil;
+    CGFloat pixelWidth = image.size.width * image.scale;
+    CGFloat pixelHeight = image.size.height * image.scale;
+    if (image == nil || pixelWidth != 64 || (pixelHeight != 64 && pixelHeight != 32)) {
+        showDialog(localize(@"Error", nil), localize(@"skin.error.invalid", nil));
+        return;
+    }
+    UIAlertController *variantPicker = [UIAlertController alertControllerWithTitle:localize(@"skin.variant.title", nil) message:localize(@"skin.variant.message", nil) preferredStyle:UIAlertControllerStyleAlert];
+    [variantPicker addAction:[UIAlertAction actionWithTitle:localize(@"skin.variant.classic", nil) style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self uploadSkinWithData:data variant:@"classic"];
+        });
+    }]];
+    [variantPicker addAction:[UIAlertAction actionWithTitle:localize(@"skin.variant.slim", nil) style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self uploadSkinWithData:data variant:@"slim"];
+        });
+    }]];
+    [variantPicker addAction:[UIAlertAction actionWithTitle:localize(@"Cancel", nil) style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:variantPicker animated:YES completion:nil];
+}
+
+- (void)uploadSkinWithData:(NSData *)data variant:(NSString *)variant {
+    UIAlertController *progress = [UIAlertController alertControllerWithTitle:localize(@"skin.uploading", nil) message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [self presentViewController:progress animated:YES completion:nil];
+    [MicrosoftAuthenticator uploadSkinData:data variant:variant callback:^(NSString *errorMessage) {
+        [progress dismissViewControllerAnimated:YES completion:^{
+            if (errorMessage.length > 0) {
+                showDialog(localize(@"Error", nil), errorMessage);
+            } else {
+                showDialog(localize(@"skin.success.title", nil), localize(@"skin.success.message", nil));
+            }
+        }];
+    }];
 }
 
 - (NSDictionary *)parseQueryItems:(NSString *)url {

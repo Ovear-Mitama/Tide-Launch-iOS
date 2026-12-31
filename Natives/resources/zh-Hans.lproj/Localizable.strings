@@ -554,3 +554,36 @@
 
 "download.list.active" = "正在下载";
 "download.modpack.success" = "整合包下载完成，可在首页选择对应实例。";
+
+"Close" = "关闭";
+"home.sidebar.toggle" = "显示侧栏";
+"home.sidebar.collapse" = "收起侧栏";
+"home.version_picker.title" = "选择版本";
+"home.version_picker.change_icon" = "更换图标";
+"home.version_picker.no_version" = "未安装版本";
+"download.progress.preparing" = "正在准备…";
+"download.progress.speed" = "速度 %@/s";
+"download.progress.eta" = "剩余 %@";
+"download.progress.cancelling" = "正在取消…";
+"download.progress.done" = "已完成";
+"home.version_icon.title" = "实例图标";
+"home.version_icon.auto" = "自动（按版本识别）";
+"home.version_icon.vanilla" = "原版";
+"home.version_icon.fabric" = "Fabric";
+"home.version_icon.quilt" = "Quilt";
+"home.version_icon.forge" = "Forge";
+"home.version_icon.neoforge" = "NeoForge";
+"home.version_icon.optifine" = "OptiFine";
+
+"skin.change.title" = "修改皮肤";
+"skin.change.subtitle" = "为当前账号上传 PNG 皮肤";
+"skin.variant.title" = "选择皮肤模型";
+"skin.variant.message" = "经典（Steve）还是纤细（Alex）？";
+"skin.variant.classic" = "经典";
+"skin.variant.slim" = "纤细";
+"skin.uploading" = "正在上传皮肤…";
+"skin.success.title" = "皮肤已更新";
+"skin.success.message" = "下次进入游戏时即可看到新皮肤。";
+"skin.error.not_online" = "请先登录微软账号后再修改皮肤。";
+"skin.error.invalid" = "请选择有效的 64×64 或 64×32 PNG 皮肤文件。";
+"skin.error.generic" = "皮肤上传失败。";

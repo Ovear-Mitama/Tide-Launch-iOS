@@ -14,6 +14,15 @@ NS_ASSUME_NONNULL_BEGIN
 // Applies the theme to UIKit appearance proxies. Call once before building UI.
 + (void)applyGlobalAppearance;
 
+// Programmatic version icons (no bitmap assets needed): the vanilla grass
+// block or a rounded mod-loader badge. `iconKey` is one of "auto", "vanilla",
+// "fabric", "quilt", "forge", "neoforge", "optifine"; "auto" (or nil) picks
+// the loader from the version id.
++ (UIImage *)versionIconForVersionId:(nullable NSString *)versionId iconKey:(nullable NSString *)iconKey;
+// Normalized icon key ("vanilla", "fabric", "quilt", "forge", "neoforge",
+// "optifine") detected from a version id such as "26.4.1-Fabric 0.17.2".
++ (NSString *)detectedIconKeyForVersionId:(nullable NSString *)versionId;
+
 @end
 
 // Sidebar cell with a rounded, inset highlight for the active row.

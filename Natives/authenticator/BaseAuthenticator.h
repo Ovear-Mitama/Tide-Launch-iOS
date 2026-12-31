@@ -24,5 +24,6 @@ typedef void(^Callback)(id status, BOOL success);
 @interface MicrosoftAuthenticator : BaseAuthenticator
 
 + (void)clearTokenDataOfProfile:(NSString *)profile;
++ (void)uploadSkinData:(NSData *)pngData variant:(NSString *)variant callback:(void (^)(NSString *errorMessage))callback;
 
 @end
