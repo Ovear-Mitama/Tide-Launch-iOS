@@ -57,8 +57,8 @@ static BOOL PLCrashReportLineIsThrowableHeader(NSString *line) {
             @"^(?:[a-zA-Z_$][\\w$]*\\.)+[A-Za-z_$][\\w$]*(?:Exception|Error|Throwable)(?::|\\s*$)"
             options:0 error:nil];
     });
-    NSRange range = [headerRegex firstMatchInString:text options:0 range:NSMakeRange(0, text.length)].range;
-    return range.location != NSNotFound;
+    NSTextCheckingResult *match = [headerRegex firstMatchInString:text options:0 range:NSMakeRange(0, text.length)];
+    return match != nil;
 }
 
 @implementation CrashReport
