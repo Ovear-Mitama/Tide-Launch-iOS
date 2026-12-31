@@ -1,6 +1,7 @@
 #import "AFNetworking.h"
 #import "AutoLoaderInstallViewController.h"
 #import "LauncherNavigationController.h"
+#import "DownloadMirror.h"
 #import "PLProfiles.h"
 #import "LauncherMenuViewController.h"
 #import "LauncherTheme.h"
@@ -70,25 +71,38 @@
     self.statusLabel.text = localize(@"download.autoloader.fetching", nil);
     self.navigationItem.rightBarButtonItem.enabled = NO;
     __weak typeof(self) weakSelf = self;
-    AFHTTPSessionManager *manager = [AFHTTPSessionManager manager];
-    [manager GET:@"https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
-        parameters:nil headers:nil progress:nil
-        success:^(NSURLSessionTask *task, NSDictionary *response) {
-            NSMutableArray *filtered = [NSMutableArray new];
-            for (NSDictionary *v in response[@"versions"]) {
-                if ([v[@"type"] isEqualToString:@"release"]) {
-                    [filtered addObject:v];
+    NSArray<NSString *> *urls = [DownloadMirror candidateURLStringsForURLString:@"https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"];
+    __block void (^fetch)(NSUInteger) = nil;
+    fetch = ^(NSUInteger index) {
+        if (index >= urls.count) {
+            weakSelf.statusLabel.text = nil;
+            weakSelf.navigationItem.rightBarButtonItem.enabled = YES;
+            showDialog(localize(@"Error", nil), localize(@"download.mirror.error", nil));
+            return;
+        }
+        AFHTTPSessionManager *manager = [AFHTTPSessionManager manager];
+        [manager GET:urls[index]
+            parameters:nil headers:nil progress:nil
+            success:^(NSURLSessionTask *task, NSDictionary *response) {
+                if (![response isKindOfClass:NSDictionary.class] || ![response[@"versions"] isKindOfClass:NSArray.class]) {
+                    fetch(index + 1);
+                    return;
                 }
-            }
-            weakSelf.versions = filtered;
-            weakSelf.statusLabel.text = nil;
-            weakSelf.navigationItem.rightBarButtonItem.enabled = YES;
-            [weakSelf.tableView reloadData];
-        } failure:^(NSURLSessionTask *task, NSError *error) {
-            weakSelf.statusLabel.text = nil;
-            weakSelf.navigationItem.rightBarButtonItem.enabled = YES;
-            showDialog(localize(@"Error", nil), error.localizedDescription);
-        }];
+                NSMutableArray *filtered = [NSMutableArray new];
+                for (NSDictionary *v in response[@"versions"]) {
+                    if ([v[@"type"] isEqualToString:@"release"]) {
+                        [filtered addObject:v];
+                    }
+                }
+                weakSelf.versions = filtered;
+                weakSelf.statusLabel.text = nil;
+                weakSelf.navigationItem.rightBarButtonItem.enabled = YES;
+                [weakSelf.tableView reloadData];
+            } failure:^(NSURLSessionTask *task, NSError *error) {
+                fetch(index + 1);
+            }];
+    };
+    fetch(0);
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {

@@ -463,6 +463,21 @@
         ], @[
             // Download settings
             @{@"icon": @"arrow.down.circle"},
+            @{@"key": @"source",
+                @"hasDetail": @YES,
+                @"icon": @"network",
+                @"type": self.typePickField,
+                @"enableCondition": whenNotInGame,
+                @"pickKeys": @[@"auto", @"official", @"mirror"],
+                @"pickList": @[
+                    localize(@"preference.title.source.auto", nil),
+                    localize(@"preference.title.source.official", nil),
+                    localize(@"preference.title.source.mirror", nil)
+                ],
+                @"action": ^void(NSString *value) {
+                    [weakSelf.tableView reloadData];
+                }
+            },
             @{@"key": @"thread_count",
                 @"hasDetail": @YES,
                 @"icon": @"arrow.triangle.branch",

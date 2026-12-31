@@ -185,9 +185,19 @@ typedef NS_ENUM(NSUInteger, LauncherProfilesTableSection) {
 
     NSString *iconValue = [profile[@"icon"] isKindOfClass:NSString.class] ? profile[@"icon"] : nil;
     [cell.imageView cancelImageDownloadTask];
-    if ([iconValue hasPrefix:@"http"] || [iconValue hasPrefix:@"data:"]) {
-        UIImage *fallbackImage = [[UIImage imageNamed:@"DefaultProfile"] _imageWithSize:CGSizeMake(40, 40)];
-        [cell.imageView setImageWithURL:[NSURL URLWithString:iconValue] placeholderImage:fallbackImage];
+    if ([iconValue hasPrefix:@"data:image"]) {
+        NSRange comma = [iconValue rangeOfString:@","];
+        NSData *imageData = comma.location == NSNotFound ? nil :
+            [[NSData alloc] initWithBase64EncodedString:[iconValue substringFromIndex:comma.location + 1] options:NSDataBase64DecodingIgnoreUnknownCharacters];
+        UIImage *decoded = imageData ? [UIImage imageWithData:imageData] : nil;
+        if (decoded) {
+            cell.imageView.image = [decoded _imageWithSize:CGSizeMake(40, 40)];
+        } else {
+            cell.imageView.image = [[LauncherTheme versionIconForVersionId:profile[@"lastVersionId"] iconKey:nil] _imageWithSize:CGSizeMake(40, 40)];
+        }
+    } else if ([iconValue hasPrefix:@"http"]) {
+        UIImage *fallbackImage = [LauncherTheme versionIconForVersionId:profile[@"lastVersionId"] iconKey:nil];
+        [cell.imageView setImageWithURL:[NSURL URLWithString:iconValue] placeholderImage:[fallbackImage _imageWithSize:CGSizeMake(40, 40)]];
     } else {
         UIImage *icon = [LauncherTheme versionIconForVersionId:profile[@"lastVersionId"] iconKey:iconValue];
         cell.imageView.image = [icon _imageWithSize:CGSizeMake(40, 40)];

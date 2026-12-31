@@ -5,6 +5,7 @@
 #import "installer/modpack/ModpackAPI.h"
 #import "installer/modpack/ModrinthAPI.h"
 #import "UnzipKit.h"
+#import "DownloadMirror.h"
 #import "AFNetworking.h"
 #import "LauncherNavigationController.h"
 #import "LauncherPreferences.h"
@@ -62,12 +63,14 @@ static __weak MinecraftResourceDownloadTask *PLActiveDownloadTask = nil;
     }
 
     NSString *name = altName ?: path.lastPathComponent;
-    NSURLRequest *request = [NSURLRequest requestWithURL:[NSURL URLWithString:url]];
+    NSArray<NSString *> *urls = [DownloadMirror candidateURLStringsForURLString:url];
+    if (urls.count == 0) urls = url.length ? @[url] : @[];
 
     // Everything a download attempt needs, so a failed attempt can be restarted
     // with a brand-new task while keeping the SAME per-file progress object.
     NSMutableDictionary *ctx = [NSMutableDictionary dictionary];
-    ctx[@"request"] = request;
+    ctx[@"urls"] = urls;
+    ctx[@"urlIndex"] = @0;
     ctx[@"size"] = @(size);
     ctx[@"sha"] = sha ?: @"";
     ctx[@"name"] = name;
@@ -118,7 +121,16 @@ static __weak MinecraftResourceDownloadTask *PLActiveDownloadTask = nil;
     NSString *sha = ctx[@"sha"];
     NSString *altName = [ctx[@"altName"] length] ? ctx[@"altName"] : nil;
     NSUInteger size = [ctx[@"size"] unsignedLongValue];
-    NSURLRequest *request = ctx[@"request"];
+    NSArray<NSString *> *urls = ctx[@"urls"];
+    NSUInteger urlIndex = [ctx[@"urlIndex"] unsignedIntegerValue];
+    if (urlIndex >= urls.count) urlIndex = 0;
+    NSString *sourceURL = urls.count ? urls[urlIndex] : nil;
+    if (![ctx[@"forceSingle"] boolValue] && size >= (8 * 1024 * 1024) && sourceURL != nil &&
+        [DownloadMirror mirrorURLStringForURLString:sourceURL] != nil) {
+        // PCL2-style multi-threaded download: split a large file into ranged chunks.
+        return [self pl_startSegmentedAttempt:ctx];
+    }
+    NSURLRequest *request = sourceURL ? [NSURLRequest requestWithURL:[NSURL URLWithString:sourceURL]] : nil;
     void (^success)(void) = ctx[@"success"];
     __weak typeof(self) weakSelf = self;
     __block NSURLSessionDownloadTask *task;
@@ -141,8 +153,16 @@ static __weak MinecraftResourceDownloadTask *PLActiveDownloadTask = nil;
         if (strongSelf.progress.cancelled) {
             // Ignore any further errors
         } else if (error != nil || ![strongSelf checkSHA:sha forFile:path altName:altName]) {
-            if (attempt <= PLDownloadMaxRetry) {
-                NSLog(@"[MCDL] Retry %ld/%ld for %@", (long)attempt, (long)PLDownloadMaxRetry, name);
+            // Rotate to the next mirror/official URL before giving up on this file.
+            NSUInteger nextIndex = [ctx[@"urlIndex"] unsignedIntegerValue] + 1;
+            BOOL switchedSource = nextIndex < [ctx[@"urls"] count];
+            if (switchedSource) {
+                ctx[@"urlIndex"] = @(nextIndex);
+                ctx[@"attempt"] = @0;
+                NSLog(@"[MCDL] Switching download source for %@ (source %lu)", name, (unsigned long)nextIndex);
+            }
+            if (switchedSource || attempt <= PLDownloadMaxRetry) {
+                if (!switchedSource) NSLog(@"[MCDL] Retry %ld/%ld for %@", (long)attempt, (long)PLDownloadMaxRetry, name);
                 NSURLSessionDownloadTask *retryTask = [strongSelf pl_startAttempt:ctx];
                 if (retryTask) {
                     objc_setAssociatedObject(retryTask, @"pumpProgress", ctx[@"progress"], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -177,6 +197,174 @@ static __weak MinecraftResourceDownloadTask *PLActiveDownloadTask = nil;
     } else {
         [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
     }
+}
+
+#pragma mark - Segmented download for large files
+
+// Splits a large file into 4 ranged chunks downloaded concurrently, then merges
+// them into the destination. On any error the next mirror/official URL is tried.
+- (NSURLSessionDownloadTask *)pl_startSegmentedAttempt:(NSMutableDictionary *)ctx {
+    NSArray<NSString *> *urls = ctx[@"urls"];
+    NSUInteger urlIndex = [ctx[@"urlIndex"] unsignedIntegerValue];
+    if (urlIndex >= urls.count) urlIndex = 0;
+    NSString *sourceURL = urls.count ? urls[urlIndex] : nil;
+    NSString *path = ctx[@"path"];
+    NSString *name = ctx[@"name"];
+    NSString *sha = ctx[@"sha"];
+    NSUInteger size = [ctx[@"size"] unsignedLongValue];
+    void (^success)(void) = ctx[@"success"];
+    if (sourceURL == nil || size == 0) {
+        ctx[@"forceSingle"] = @YES;
+        return [self pl_startAttempt:ctx];
+    }
+
+    NSProgress *fileProgress = ctx[@"progress"];
+    if (fileProgress == nil) {
+        fileProgress = [NSProgress progressWithTotalUnitCount:size];
+        fileProgress.kind = NSProgressKindFile;
+        ctx[@"progress"] = fileProgress;
+        ctx[@"registered"] = @YES;
+        [self.progress addChild:fileProgress withPendingUnitCount:size];
+        self.progress.totalUnitCount += size;
+        self.textProgress.totalUnitCount = self.progress.totalUnitCount;
+        void (^append)(void) = ^{
+            [self.progressList addObject:fileProgress];
+            [self.fileList addObject:name];
+            [[NSNotificationCenter defaultCenter] postNotificationName:PLDownloadTaskDidChangeNotification object:self];
+        };
+        if (NSThread.isMainThread) append(); else dispatch_async(dispatch_get_main_queue(), append);
+    }
+
+    static const NSInteger PLSegmentCount = 4;
+    NSUInteger chunk = (size + PLSegmentCount - 1) / PLSegmentCount;
+    NSMutableArray<NSDictionary *> *segments = [NSMutableArray new];
+    NSMutableArray<NSNumber *> *received = [NSMutableArray new];
+    NSMutableArray<NSURLSessionDataTask *> *tasks = [NSMutableArray new];
+    for (NSInteger i = 0; i < PLSegmentCount; i++) {
+        NSUInteger start = chunk * i;
+        if (start >= size) break;
+        NSUInteger length = MIN(chunk, size - start);
+        NSString *tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:
+            [NSString stringWithFormat:@"plseg_%@_%ld.part", NSUUID.UUID.UUIDString, (long)i]];
+        [segments addObject:@{@"start": @(start), @"length": @(length), @"tmp": tmp}];
+        [received addObject:@0];
+    }
+
+    NSMutableDictionary *attempt = [NSMutableDictionary dictionary];
+    attempt[@"failed"] = @NO;
+    attempt[@"received"] = received;
+    attempt[@"tasks"] = tasks;
+    attempt[@"segments"] = segments;
+    attempt[@"fileProgress"] = fileProgress;
+    attempt[@"completed"] = @0;
+    attempt[@"sha"] = sha ?: @"";
+    attempt[@"altName"] = ctx[@"altName"] ?: @"";
+    if (success) attempt[@"success"] = success;
+
+    void (^failAttempt)(NSString *) = ^(NSString *reason) {
+        if (self.progress.cancelled || self.terminated) return;
+        @synchronized (attempt) {
+            if ([attempt[@"failed"] boolValue]) return;
+            attempt[@"failed"] = @YES;
+        }
+        for (NSURLSessionDataTask *t in tasks) [t cancel];
+        for (NSDictionary *seg in segments) [NSFileManager.defaultManager removeItemAtPath:seg[@"tmp"] error:nil];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (self.progress.cancelled || self.terminated) return;
+            [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+            NSUInteger nextIndex = urlIndex + 1;
+            if (nextIndex < urls.count) {
+                ctx[@"urlIndex"] = @(nextIndex);
+                NSLog(@"[MCDL] Switching download source for %@ (source %lu) after: %@", name, (unsigned long)nextIndex, reason);
+                [self pl_startSegmentedAttempt:ctx];
+            } else {
+                [self finishDownloadWithErrorString:[NSString stringWithFormat:@"Failed to download %@: %@", name, reason]];
+            }
+        });
+    };
+
+    [segments enumerateObjectsUsingBlock:^(NSDictionary *seg, NSUInteger idx, BOOL *stop) {
+        NSUInteger start = [seg[@"start"] unsignedLongValue];
+        NSUInteger length = [seg[@"length"] unsignedLongValue];
+        NSString *tmp = seg[@"tmp"];
+        NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:sourceURL]];
+        req.timeoutInterval = 30;
+        [req setValue:[NSString stringWithFormat:@"bytes=%lu-%lu", (unsigned long)start, (unsigned long)(start + length - 1)] forHTTPHeaderField:@"Range"];
+        NSURLSessionDataTask *dataTask = [self.manager dataTaskWithRequest:req uploadProgress:nil downloadProgress:^(NSProgress * _Nonnull downloadProgress) {
+            @synchronized (attempt) {
+                if ([attempt[@"failed"] boolValue]) return;
+                NSMutableArray<NSNumber *> *rec = attempt[@"received"];
+                NSUInteger got = (NSUInteger)MAX((int64_t)0, downloadProgress.completedUnitCount);
+                if (got > length) got = length;
+                if (got > [rec[idx] unsignedLongValue]) {
+                    rec[idx] = @(got);
+                    NSUInteger total = 0;
+                    for (NSNumber *n in rec) total += [n unsignedLongValue];
+                    NSProgress *prog = attempt[@"fileProgress"];
+                    if (total > prog.totalUnitCount) total = (NSUInteger)prog.totalUnitCount;
+                    prog.completedUnitCount = total;
+                }
+            }
+        } completionHandler:^(NSURLResponse * _Nonnull response, id _Nullable responseObject, NSError * _Nullable error) {
+            if ([attempt[@"failed"] boolValue] || self.progress.cancelled || self.terminated) return;
+            NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+            NSData *data = [responseObject isKindOfClass:NSData.class] ? responseObject : nil;
+            if (error != nil || status != 206 || data.length != length) {
+                NSString *reason = error ? error.localizedDescription :
+                    [NSString stringWithFormat:@"HTTP %ld, segment %lu/%lu", (long)status, (unsigned long)data.length, (unsigned long)length];
+                failAttempt(reason);
+                return;
+            }
+            if (![data writeToFile:tmp atomically:YES]) {
+                failAttempt(@"Unable to write temporary file");
+                return;
+            }
+            @synchronized (attempt) {
+                if ([attempt[@"failed"] boolValue]) return;
+                NSMutableArray<NSNumber *> *rec = attempt[@"received"];
+                rec[idx] = @(length);
+                NSUInteger total = 0;
+                for (NSNumber *n in rec) total += [n unsignedLongValue];
+                NSProgress *prog = attempt[@"fileProgress"];
+                if (total > prog.totalUnitCount) total = (NSUInteger)prog.totalUnitCount;
+                prog.completedUnitCount = total;
+                NSInteger completed = [attempt[@"completed"] integerValue] + 1;
+                attempt[@"completed"] = @(completed);
+                if (completed < (NSInteger)segments.count) return;
+            }
+            dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+                [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+                if (![NSFileManager.defaultManager createFileAtPath:path contents:[NSData data] attributes:nil]) {
+                    failAttempt(@"Unable to create destination file");
+                    return;
+                }
+                NSFileHandle *out = [NSFileHandle fileHandleForWritingAtPath:path];
+                for (NSDictionary *seg in segments) {
+                    NSData *d = [NSData dataWithContentsOfFile:seg[@"tmp"]];
+                    if (d == nil) { [out closeFile]; failAttempt(@"Missing segment file"); return; }
+                    [out writeData:d];
+                    [NSFileManager.defaultManager removeItemAtPath:seg[@"tmp"] error:nil];
+                }
+                [out closeFile];
+                NSString *altName = [attempt[@"altName"] length] ? attempt[@"altName"] : nil;
+                if (![self checkSHA:attempt[@"sha"] forFile:path altName:altName]) {
+                    failAttempt([NSString stringWithFormat:@"Failed to verify file %@: SHA1 mismatch", path.lastPathComponent]);
+                    return;
+                }
+                NSProgress *prog = attempt[@"fileProgress"];
+                prog.completedUnitCount = prog.totalUnitCount;
+                void (^cb)(void) = attempt[@"success"];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (cb) cb();
+                });
+            });
+        }];
+        [tasks addObject:dataTask];
+    }];
+
+    for (NSURLSessionDataTask *t in tasks) [t resume];
+    return nil;
 }
 
 - (NSURLSessionDownloadTask *)createDownloadTask:(NSString *)url size:(NSUInteger)size sha:(NSString *)sha altName:(NSString *)altName toPath:(NSString *)path {

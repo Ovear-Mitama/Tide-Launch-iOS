@@ -4,6 +4,7 @@
 #import "ALTServerConnection.h"
 #import "CustomControlsViewController.h"
 #import "DownloadProgressViewController.h"
+#import "DownloadMirror.h"
 #import "DownloadsViewController.h"
 #import "LauncherTheme.h"
 #import "JavaGUIViewController.h"
@@ -28,17 +29,10 @@
 static void *ProgressObserverContext = &ProgressObserverContext;
 
 @interface PLDownloadRingButton : UIControl
-@property (nonatomic, assign) CGFloat progress;
-- (void)setProgress:(CGFloat)progress animated:(BOOL)animated;
 @end
 
 @implementation PLDownloadRingButton {
-    CAShapeLayer *_trackLayer;
-    CAShapeLayer *_ringLayer;
     UIImageView *_glyphView;
-    CADisplayLink *_displayLink;
-    CGFloat _displayedProgress;
-    CGFloat _targetProgress;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -55,51 +49,19 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         self.accessibilityLabel = localize(@"download.list.active", nil);
         self.accessibilityTraits = UIAccessibilityTraitButton;
 
-        _trackLayer = [CAShapeLayer layer];
-        _trackLayer.fillColor = UIColor.clearColor.CGColor;
-        _trackLayer.strokeColor = [LauncherTheme.accentColor colorWithAlphaComponent:0.16].CGColor;
-        _trackLayer.lineWidth = 3.5;
-        _trackLayer.lineCap = kCALineCapRound;
-        [self.layer addSublayer:_trackLayer];
-
-        _ringLayer = [CAShapeLayer layer];
-        _ringLayer.fillColor = UIColor.clearColor.CGColor;
-        _ringLayer.strokeColor = LauncherTheme.accentColor.CGColor;
-        _ringLayer.lineWidth = 3.5;
-        _ringLayer.lineCap = kCALineCapRound;
-        _ringLayer.strokeEnd = 0;
-        [self.layer addSublayer:_ringLayer];
-
         UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightBold];
         _glyphView = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"arrow.down" withConfiguration:cfg]];
         _glyphView.tintColor = LauncherTheme.accentColor;
         _glyphView.contentMode = UIViewContentModeCenter;
         [self addSubview:_glyphView];
-        [self updateRingPath];
     }
     return self;
 }
 
-- (void)updateRingPath {
-    self.layer.cornerRadius = CGRectGetWidth(self.bounds) / 2.0;
-    CGFloat centerX = CGRectGetWidth(self.bounds) / 2.0;
-    CGFloat centerY = CGRectGetHeight(self.bounds) / 2.0;
-    CGFloat radius = MIN(centerX, centerY) - 4.5;
-    UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(centerX, centerY) radius:radius startAngle:-M_PI_2 endAngle:M_PI * 1.5 clockwise:YES];
-    _trackLayer.path = path.CGPath;
-    _ringLayer.path = path.CGPath;
-    _glyphView.frame = self.bounds;
-}
-
 - (void)layoutSubviews {
     [super layoutSubviews];
-    [self updateRingPath];
-}
-
-- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
-    [super traitCollectionDidChange:previousTraitCollection];
-    _trackLayer.strokeColor = [LauncherTheme.accentColor colorWithAlphaComponent:0.16].CGColor;
-    _ringLayer.strokeColor = LauncherTheme.accentColor.CGColor;
+    self.layer.cornerRadius = CGRectGetWidth(self.bounds) / 2.0;
+    _glyphView.frame = self.bounds;
 }
 
 - (void)setHighlighted:(BOOL)highlighted {
@@ -109,8 +71,38 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     }];
 }
 
-- (void)setProgress:(CGFloat)progress {
-    [self setProgress:progress animated:NO];
+@end
+
+// Slim horizontal progress line pinned to the bottom edge while a task is active.
+@interface PLBottomProgressBar : UIView
+- (void)setProgress:(CGFloat)progress animated:(BOOL)animated;
+@end
+
+@implementation PLBottomProgressBar {
+    UIView *_fillView;
+    CADisplayLink *_displayLink;
+    CGFloat _displayedProgress;
+    CGFloat _targetProgress;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.userInteractionEnabled = NO;
+        self.backgroundColor = [LauncherTheme.accentColor colorWithAlphaComponent:0.18];
+        self.layer.cornerRadius = 2;
+        self.layer.masksToBounds = YES;
+        _fillView = [[UIView alloc] initWithFrame:CGRectZero];
+        _fillView.backgroundColor = LauncherTheme.accentColor;
+        _fillView.layer.cornerRadius = 2;
+        [self addSubview:_fillView];
+    }
+    return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    _fillView.frame = CGRectMake(0, 0, CGRectGetWidth(self.bounds) * _displayedProgress, CGRectGetHeight(self.bounds));
 }
 
 - (void)setProgress:(CGFloat)progress animated:(BOOL)animated {
@@ -119,7 +111,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         [_displayLink invalidate];
         _displayLink = nil;
         _displayedProgress = _targetProgress;
-        _ringLayer.strokeEnd = _displayedProgress;
+        [self setNeedsLayout];
         return;
     }
     if (_displayLink == nil) {
@@ -130,15 +122,14 @@ static void *ProgressObserverContext = &ProgressObserverContext;
 
 - (void)tick:(CADisplayLink *)link {
     CGFloat diff = _targetProgress - _displayedProgress;
-    if (fabs(diff) < 0.003) {
+    if (fabs(diff) < 0.002) {
         _displayedProgress = _targetProgress;
-        _ringLayer.strokeEnd = _displayedProgress;
         [_displayLink invalidate];
         _displayLink = nil;
-        return;
+    } else {
+        _displayedProgress += diff * 0.16;
     }
-    _displayedProgress += diff * 0.16;
-    _ringLayer.strokeEnd = _displayedProgress;
+    [self setNeedsLayout];
 }
 
 - (void)dealloc {
@@ -160,9 +151,11 @@ static void *ProgressObserverContext = &ProgressObserverContext;
 @property(nonatomic) UIBarButtonItem* buttonInstallItem;
 @property(nonatomic) int profileSelectedAt;
 @property(nonatomic) BOOL installOnly;
+@property(nonatomic) BOOL installOnlyNeedsBaseVersion;
 @property(nonatomic) NSString *installOnlySuccessMessage;
 @property(nonatomic) NSString *installOnlyVersionId;
 @property(nonatomic, strong) PLDownloadRingButton *downloadRingButton;
+@property(nonatomic, strong) PLBottomProgressBar *downloadProgressBar;
 
 @end
 
@@ -213,7 +206,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         self.buttonInstallItem = [[UIBarButtonItem alloc] initWithTitle:localize(@"Play", nil)
                                                                   style:UIBarButtonItemStylePlain
                                                                  target:self
-                                                                 action:@selector(performInstallOrShowDetails:)];
+                                                                 action:@selector(playGame:)];
         self.buttonInstallItem.enabled = NO;
         self.buttonInstallItem.tintColor = UIColor.whiteColor;
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -237,7 +230,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         self.buttonInstall.frame = CGRectMake(self.toolbar.frame.size.width * 0.8, 4, self.toolbar.frame.size.width * 0.2, self.toolbar.frame.size.height - 8);
         self.buttonInstall.tintColor = UIColor.whiteColor;
         self.buttonInstall.enabled = NO;
-        [self.buttonInstall addTarget:self action:@selector(performInstallOrShowDetails:) forControlEvents:UIControlEventPrimaryActionTriggered];
+        [self.buttonInstall addTarget:self action:@selector(playGame:) forControlEvents:UIControlEventPrimaryActionTriggered];
         [targetToolbar addSubview:self.progressViewMain];
         [targetToolbar addSubview:self.versionTextField];
         [targetToolbar addSubview:self.buttonInstall];
@@ -320,17 +313,30 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         @{@"id": @"latest-snapshot", @"type": @"snapshot"}
     ].mutableCopy;
 
+    NSArray<NSString *> *urls = [DownloadMirror candidateURLStringsForURLString:@"https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"];
+    [self pl_fetchManifestFromURLs:urls index:0];
+}
+
+- (void)pl_fetchManifestFromURLs:(NSArray<NSString *> *)urls index:(NSUInteger)index {
+    id button = self.buttonInstall ?: self.buttonInstallItem;
+    if (index >= urls.count) {
+        [button setEnabled:YES];
+        return;
+    }
     AFHTTPSessionManager *manager = [AFHTTPSessionManager manager];
-    [manager GET:@"https://piston-meta.mojang.com/mc/game/version_manifest_v2.json" parameters:nil headers:nil progress:^(NSProgress * _Nonnull progress) {
-        self.progressViewMain.progress = progress.fractionCompleted;
-    } success:^(NSURLSessionTask *task, NSDictionary *responseObject) {
+    __weak typeof(self) weakSelf = self;
+    [manager GET:urls[index] parameters:nil headers:nil progress:nil success:^(NSURLSessionTask *task, NSDictionary *responseObject) {
+        if (![responseObject isKindOfClass:NSDictionary.class] || ![responseObject[@"versions"] isKindOfClass:NSArray.class]) {
+            [weakSelf pl_fetchManifestFromURLs:urls index:index + 1];
+            return;
+        }
         [remoteVersionList addObjectsFromArray:responseObject[@"versions"]];
         NSDebugLog(@"[VersionList] Got %d versions", remoteVersionList.count);
         setPrefObject(@"internal.latest_version", responseObject[@"latest"]);
-        [(id)(self.buttonInstall ?: self.buttonInstallItem) setEnabled:YES];
+        [button setEnabled:YES];
     } failure:^(NSURLSessionTask *operation, NSError *error) {
-        NSDebugLog(@"[VersionList] Warning: Unable to fetch version list: %@", error.localizedDescription);
-        [(id)(self.buttonInstall ?: self.buttonInstallItem) setEnabled:YES];
+        NSDebugLog(@"[VersionList] Warning: Unable to fetch version list from %@: %@", urls[index], error.localizedDescription);
+        [weakSelf pl_fetchManifestFromURLs:urls index:index + 1];
     }];
 }
 
@@ -398,7 +404,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     }
     PLDownloadRingButton *ring = [[PLDownloadRingButton alloc] initWithFrame:CGRectMake(0, 0, 42, 42)];
     ring.translatesAutoresizingMaskIntoConstraints = NO;
-    [ring addTarget:self action:@selector(performInstallOrShowDetails:) forControlEvents:UIControlEventTouchUpInside];
+    [ring addTarget:self action:@selector(showDownloadProgress:) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:ring];
     [NSLayoutConstraint activateConstraints:@[
         [ring.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12],
@@ -408,6 +414,18 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     ]];
     ring.hidden = YES;
     self.downloadRingButton = ring;
+
+    PLBottomProgressBar *bar = [[PLBottomProgressBar alloc] initWithFrame:CGRectZero];
+    bar.translatesAutoresizingMaskIntoConstraints = NO;
+    bar.hidden = YES;
+    [self.view addSubview:bar];
+    [NSLayoutConstraint activateConstraints:@[
+        [bar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:14],
+        [bar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-14],
+        [bar.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8],
+        [bar.heightAnchor constraintEqualToConstant:4],
+    ]];
+    self.downloadProgressBar = bar;
 }
 
 #pragma mark - Navigation bar visibility
@@ -422,12 +440,14 @@ static void *ProgressObserverContext = &ProgressObserverContext;
 - (void)setTask:(MinecraftResourceDownloadTask *)task {
     _task = task;
     if (task == nil) {
-        [self.downloadRingButton setProgress:0 animated:NO];
         self.downloadRingButton.hidden = YES;
+        [self.downloadProgressBar setProgress:0 animated:NO];
+        self.downloadProgressBar.hidden = YES;
         return;
     }
     self.downloadRingButton.hidden = NO;
-    [self.downloadRingButton setProgress:task.progress.fractionCompleted animated:NO];
+    self.downloadProgressBar.hidden = NO;
+    [self.downloadProgressBar setProgress:task.progress.fractionCompleted animated:NO];
     self.downloadRingButton.transform = CGAffineTransformMakeScale(0.55, 0.55);
     self.downloadRingButton.alpha = 0;
     [UIView animateWithDuration:0.45 delay:0 usingSpringWithDamping:0.68 initialSpringVelocity:0.7 options:UIViewAnimationOptionAllowUserInteraction animations:^{
@@ -457,6 +477,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
 }
 
 - (void)launchMinecraft:(UIButton *)sender {
+    if (self.task) return;
     if (!self.versionTextField.hasText) {
         [self.versionTextField becomeFirstResponder];
         return;
@@ -505,30 +526,40 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     });
 }
 
-- (void)performInstallOrShowDetails:(id)sender {
+- (void)playGame:(id)sender {
+    if (self.task) return;
+    if ([sender isKindOfClass:UIBarButtonItem.class]) {
+        sender = ((UIBarButtonItem *)sender).buttonGlassView;
+    }
+    [self launchMinecraft:sender];
+}
+
+- (void)showDownloadProgress:(id)sender {
+    if (!self.task) return;
     BOOL usesBarButtonItem = [sender isKindOfClass:UIBarButtonItem.class];
-    if (self.task) {
-        if (!self.progressVC) {
-            UIViewController *vc = [[DownloadProgressViewController alloc] initWithTask:self.task];
-            self.progressVC = [[UINavigationController alloc] initWithRootViewController:vc];
-            self.progressVC.modalPresentationStyle = UIModalPresentationPopover;
-        } else if (self.progressVC.popoverPresentationController._isDismissing) {
-            // FIXME: stock bug? it crashes when users dismisses and presents this vc too fast
-            // "UIPopoverPresentationController () should have a non-nil sourceView or barButtonItem set before the presentation occurs."
-            return;
-        }
-        
-        if (usesBarButtonItem) {
-            self.progressVC.popoverPresentationController.barButtonItem = sender;
-        } else {
-            self.progressVC.popoverPresentationController.sourceView = sender;
-        }
-        [self presentViewController:self.progressVC animated:YES completion:nil];
+    if (!self.progressVC) {
+        UIViewController *vc = [[DownloadProgressViewController alloc] initWithTask:self.task];
+        self.progressVC = [[UINavigationController alloc] initWithRootViewController:vc];
+        self.progressVC.modalPresentationStyle = UIModalPresentationPopover;
+    } else if (self.progressVC.popoverPresentationController._isDismissing) {
+        // FIXME: stock bug? it crashes when users dismisses and presents this vc too fast
+        // "UIPopoverPresentationController () should have a non-nil sourceView or barButtonItem set before the presentation occurs."
+        return;
+    }
+
+    if (usesBarButtonItem) {
+        self.progressVC.popoverPresentationController.barButtonItem = sender;
     } else {
-        if (usesBarButtonItem) {
-            sender = ((UIBarButtonItem *)sender).buttonGlassView;
-        }
-        [self launchMinecraft:sender];
+        self.progressVC.popoverPresentationController.sourceView = sender;
+    }
+    [self presentViewController:self.progressVC animated:YES completion:nil];
+}
+
+- (void)performInstallOrShowDetails:(id)sender {
+    if (self.task) {
+        [self showDownloadProgress:sender];
+    } else {
+        [self playGame:sender];
     }
 }
 
@@ -544,6 +575,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     self.progressViewMain.observedProgress = nil;
     self.progressText.text = nil;
     self.installOnly = NO;
+    self.installOnlyNeedsBaseVersion = NO;
     self.installOnlySuccessMessage = nil;
     self.installOnlyVersionId = nil;
     self.installOnlyTitle = nil;
@@ -582,11 +614,15 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     dispatch_async(dispatch_get_main_queue(), ^{
         self.progressText.text = progress.localizedAdditionalDescription;
         if (self.task != nil) {
-            [self.downloadRingButton setProgress:self.task.progress.fractionCompleted animated:YES];
+            [self.downloadProgressBar setProgress:self.task.progress.fractionCompleted animated:YES];
         }
 
         if (!progress.finished) return;
-        [self.progressVC dismissModalViewControllerAnimated:NO];
+        if (self.progressVC) {
+            UIViewController *vc = self.progressVC;
+            self.progressVC = nil;
+            if (vc.presentingViewController) [vc dismissViewControllerAnimated:NO completion:nil];
+        }
 
         self.progressViewMain.observedProgress = nil;
         if (self.installOnly) {
@@ -598,6 +634,19 @@ static void *ProgressObserverContext = &ProgressObserverContext;
                 [self ensureProfileForInstalledVersion:installedVersionId];
             }
             [self reloadProfileList];
+            if (self.installOnlyNeedsBaseVersion) {
+                self.installOnlyNeedsBaseVersion = NO;
+                // Installing a modpack also has to bring in the vanilla version it runs on.
+                id lastVersion = PLProfiles.current.selectedProfile[@"lastVersionId"];
+                NSString *requiredVersion = [lastVersion isKindOfClass:NSString.class] ? lastVersion : installedVersionId;
+                NSString *baseVersion = [self pl_baseVersionToInstallFor:requiredVersion];
+                if (baseVersion.length) {
+                    self.task = nil;
+                    [self setInteractionEnabled:YES forDownloading:YES];
+                    [self pl_startBaseVersionInstall:baseVersion];
+                    return;
+                }
+            }
             NSString *message = self.installOnlySuccessMessage ?: localize(@"download.install.success", nil);
             self.installOnlySuccessMessage = nil;
             PLDownloadHistoryAdd(self.installOnlyTitle ?: installedVersionId ?: @"", message);
@@ -630,6 +679,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     NSDictionary *userInfo = notification.userInfo;
     NSDictionary *detail = userInfo[@"detail"];
     self.installOnly = YES;
+    self.installOnlyNeedsBaseVersion = YES;
     self.installOnlyVersionId = nil;
     self.installOnlyTitle = [detail[@"title"] isKindOfClass:NSString.class] ? detail[@"title"] : @"Modpack";
     self.installOnlySuccessMessage = localize(@"download.modpack.success", nil);
@@ -807,8 +857,94 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     PLProfiles.current.selectedProfileName = selected;
 }
 
+// Returns the vanilla base version a freshly installed modpack/loader version
+// depends on when that base is not installed yet.
+- (NSString *)pl_baseVersionToInstallFor:(NSString *)versionId {
+    if (![versionId isKindOfClass:NSString.class] || versionId.length == 0) return nil;
+    NSString *versionsDir = [NSString stringWithFormat:@"%s/versions", getenv("GAME_DIR")];
+    NSString *jsonPath = [versionsDir stringByAppendingPathComponent:[NSString stringWithFormat:@"%@/%@.json", versionId, versionId]];
+    id json = parseJSONFromFile(jsonPath);
+    NSString *base = versionId;
+    if ([json isKindOfClass:NSDictionary.class] && json[@"NSErrorObject"] == nil) {
+        NSString *inherits = json[@"inheritsFrom"];
+        if (![inherits isKindOfClass:NSString.class] || inherits.length == 0) return nil;
+        base = inherits;
+    }
+    NSString *baseJson = [versionsDir stringByAppendingPathComponent:[NSString stringWithFormat:@"%@/%@.json", base, base]];
+    if ([NSFileManager.defaultManager fileExistsAtPath:baseJson]) return nil;
+    return base;
+}
+
+// Blocking lookup of a version manifest entry (called on a background queue).
+- (NSDictionary *)pl_remoteVersionEntryForId:(NSString *)versionId {
+    NSDictionary *found = (id)[MinecraftResourceUtils findVersion:versionId inList:remoteVersionList];
+    if ([found isKindOfClass:NSDictionary.class] && found[@"url"] != nil) return found;
+    NSArray<NSString *> *urls = [DownloadMirror candidateURLStringsForURLString:@"https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"];
+    for (NSString *url in urls) {
+        NSURLResponse *response = nil;
+        NSError *error = nil;
+        NSData *data = [NSURLConnection sendSynchronousRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:url] cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:15] returningResponse:&response error:&error];
+        if (data == nil) continue;
+        id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if (![json isKindOfClass:NSDictionary.class]) continue;
+        for (NSDictionary *v in json[@"versions"]) {
+            if ([v isKindOfClass:NSDictionary.class] && [v[@"id"] isEqualToString:versionId]) {
+                if (remoteVersionList == nil) remoteVersionList = [NSMutableArray new];
+                NSMutableDictionary *entry = [v mutableCopy];
+                if (entry[@"size"] == nil) entry[@"size"] = @0;
+                [remoteVersionList addObject:entry];
+                return entry;
+            }
+        }
+    }
+    return nil;
+}
+
+- (void)pl_startBaseVersionInstall:(NSString *)baseVersion {
+    __weak LauncherNavigationController *weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSDictionary *entry = [weakSelf pl_remoteVersionEntryForId:baseVersion];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            LauncherNavigationController *strongSelf = weakSelf;
+            if (!strongSelf) return;
+            if (entry == nil) {
+                NSString *message = strongSelf.installOnlySuccessMessage ?: localize(@"download.install.success", nil);
+                NSString *title = strongSelf.installOnlyTitle;
+                strongSelf.installOnlyTitle = nil;
+                strongSelf.installOnlySuccessMessage = nil;
+                PLDownloadHistoryAdd(title ?: baseVersion, message);
+                showDialog(localize(@"download.install.success.title", nil), message);
+                [strongSelf setInteractionEnabled:YES forDownloading:YES];
+                return;
+            }
+            strongSelf.installOnly = YES;
+            strongSelf.installOnlyVersionId = nil;
+            [strongSelf setInteractionEnabled:NO forDownloading:YES];
+            strongSelf.task = [MinecraftResourceDownloadTask new];
+            dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                LauncherNavigationController *innerSelf = weakSelf;
+                if (!innerSelf) return;
+                innerSelf.task.handleError = ^{
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        [weakSelf cleanupAfterDownload];
+                    });
+                };
+                [innerSelf.task downloadVersion:entry];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    LauncherNavigationController *uiSelf = weakSelf;
+                    if (!uiSelf) return;
+                    uiSelf.progressViewMain.observedProgress = uiSelf.task.progress;
+                    [uiSelf.task.progress addObserver:uiSelf
+                        forKeyPath:@"fractionCompleted"
+                        options:NSKeyValueObservingOptionInitial
+                        context:ProgressObserverContext];
+                });
+            });
+        });
+    });
+}
+
 - (void)invokeAfterJITEnabled:(void(^)(void))handler {
-    localVersionList = remoteVersionList = nil;
     BOOL hasTrollStoreJIT = getEntitlementValue(@"jb.pmap_cs.custom_trust");
     BOOL isLiveContainer = getenv("LC_HOME_PATH") != NULL;
 

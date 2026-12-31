@@ -322,7 +322,8 @@ static NSString *PLModUpdateDisplayName(NSString *file) {
                 @"size": file[@"size"] ?: @(0),
                 @"filename": filename,
             };
-            if (result[@"latestVersionId"].length > 0 && [result[@"latestVersionId"] isEqualToString:result[@"currentVersionId"]]) {
+            NSString *latestId = [result[@"latestVersionId"] isKindOfClass:NSString.class] ? result[@"latestVersionId"] : @"";
+            if (latestId.length > 0 && [latestId isEqualToString:result[@"currentVersionId"]]) {
                 result[@"status"] = @(PLModUpdateStatusUpToDate);
             } else {
                 result[@"status"] = @(PLModUpdateStatusUpdate);
@@ -424,7 +425,8 @@ static NSString *PLModUpdateDisplayName(NSString *file) {
     if (self.checking) return;
     NSMutableDictionary *result = self.results[indexPath.row];
     if ([result[@"status"] integerValue] != PLModUpdateStatusUpdate) return;
-    NSString *title = [result[@"projectTitle"] length] ? result[@"projectTitle"] : PLModUpdateDisplayName(result[@"file"]);
+    NSString *title = PLModUpdateDisplayName(result[@"file"]);
+    if ([result[@"projectTitle"] isKindOfClass:NSString.class] && [(NSString *)result[@"projectTitle"] length] > 0) title = result[@"projectTitle"];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:localize(@"download.mods.updates.confirm_title", nil)
         message:[NSString stringWithFormat:localize(@"download.mods.updates.confirm", nil), title]
         preferredStyle:UIAlertControllerStyleAlert];

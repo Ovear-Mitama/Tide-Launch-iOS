@@ -15,6 +15,8 @@ NSMutableArray<NSDictionary *> *localVersionList, *remoteVersionList;
 - (void)reloadProfileList;
 - (void)enterCustomControls;
 - (void)performInstallOrShowDetails:(id)sender;
+- (void)playGame:(id)sender;
+- (void)showDownloadProgress:(id)sender;
 
 // Download center: install without launching.
 - (void)installGameVersion:(NSDictionary *)version;

@@ -162,6 +162,7 @@ add_executable(AngelAuraAmethyst
   LauncherProfilesViewController.m
   LauncherSplitViewController.m
   MinecraftOptionUtils.m
+  DownloadMirror.m
   MinecraftResourceDownloadTask.m
   MinecraftResourceUtils.m
   ModrinthBrowseViewController.m

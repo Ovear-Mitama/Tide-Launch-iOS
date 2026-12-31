@@ -13,13 +13,13 @@ void PLDownloadHistoryAdd(NSString *name, NSString *detail) {
     if (![detail isKindOfClass:NSString.class]) detail = @"";
     NSMutableArray *history = [[NSUserDefaults.standardUserDefaults arrayForKey:PLDownloadHistoryKey] mutableCopy];
     if (history == nil) history = [NSMutableArray new];
-    [history insertObject:@{
+    [history addObject:@{
         @"name": name,
         @"detail": detail,
         @"time": @((long)[NSDate.date timeIntervalSince1970])
-    } atIndex:0];
+    }];
     while (history.count > 100) {
-        [history removeLastObject];
+        [history removeObjectAtIndex:0];
     }
     [NSUserDefaults.standardUserDefaults setObject:history forKey:PLDownloadHistoryKey];
 }

@@ -600,3 +600,8 @@
 "download.mods.updates.updated" = "Updated to the latest version: %@";
 "download.mods.updates.busy" = "Another download is in progress. Wait for it to finish.";
 "download.mods.updates.retry" = "Check Again";
+"preference.title.source" = "Download Source";
+"preference.title.source.auto" = "Auto (Mirror first)";
+"preference.title.source.official" = "Official (Mojang)";
+"preference.title.source.mirror" = "BMCLAPI Mirror";
+"download.mirror.error" = "Failed to fetch the version list. Check your connection or switch the download source.";

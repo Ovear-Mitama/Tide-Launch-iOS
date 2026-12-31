@@ -606,3 +606,8 @@
 "download.mods.updates.updated" = "已更新到最新版本：%@";
 "download.mods.updates.busy" = "已有下载任务进行中，请等待完成后再试。";
 "download.mods.updates.retry" = "重新检查";
+"preference.title.source" = "下载源";
+"preference.title.source.auto" = "自动（优先镜像）";
+"preference.title.source.official" = "官方（Mojang）";
+"preference.title.source.mirror" = "BMCLAPI 镜像";
+"download.mirror.error" = "获取版本列表失败，请检查网络或切换下载源。";

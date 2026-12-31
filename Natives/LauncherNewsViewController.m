@@ -253,7 +253,7 @@
 
 - (void)actionPlay:(UIButton *)sender {
     LauncherNavigationController *nav = (LauncherNavigationController *)self.navigationController;
-    [nav performInstallOrShowDetails:sender];
+    [nav playGame:sender];
 }
 
 #pragma mark - Memory warning
