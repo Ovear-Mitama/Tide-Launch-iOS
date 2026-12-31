@@ -44,6 +44,8 @@ static __weak MinecraftResourceDownloadTask *PLActiveDownloadTask = nil;
     configuration.HTTPMaximumConnectionsPerHost = threads;
     //backgroundSessionConfigurationWithIdentifier:@"net.kdt.pojavlauncher.downloadtask"];
     self.manager = [[AFURLSessionManager alloc] initWithSessionConfiguration:configuration];
+    // Segmented range requests read raw bytes, not JSON.
+    self.manager.responseSerializer = [AFHTTPResponseSerializer serializer];
     self.fileList = [NSMutableArray new];
     self.progressList = [NSMutableArray new];
     return self;
