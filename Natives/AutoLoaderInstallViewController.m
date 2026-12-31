@@ -23,6 +23,10 @@
     return self;
 }
 
+- (NSString *)imageName {
+    return @"gearshape.2";
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.versions = @[];

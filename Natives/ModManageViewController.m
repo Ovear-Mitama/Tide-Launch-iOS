@@ -18,6 +18,10 @@
     return self;
 }
 
+- (NSString *)imageName {
+    return @"puzzlepiece.extension";
+}
+
 - (NSString *)modsDir {
     NSString *dir = [[PLProfiles resolvedGameDirForCurrentProfile] stringByAppendingPathComponent:@"mods"];
     [NSFileManager.defaultManager createDirectoryAtPath:dir
