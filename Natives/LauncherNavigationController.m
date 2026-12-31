@@ -770,6 +770,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
 - (void)installModpackPackage:(NSString *)packagePath {
     if (self.task) return;
     self.installOnly = YES;
+    self.installOnlyNeedsBaseVersion = YES;
     self.installOnlyVersionId = nil;
     self.installOnlyTitle = packagePath.lastPathComponent;
     self.installOnlySuccessMessage = localize(@"download.import.success", nil);
@@ -869,6 +870,12 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         NSString *inherits = json[@"inheritsFrom"];
         if (![inherits isKindOfClass:NSString.class] || inherits.length == 0) return nil;
         base = inherits;
+    } else {
+        // Forge modpacks only carry a "<mc>-forge-<ver>" id and no profile json yet.
+        NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:@"^(\\d+\\.\\d+(?:\\.\\d+)?)-(?:forge|neoforge)-" options:0 error:nil];
+        NSTextCheckingResult *match = [regex firstMatchInString:versionId options:0 range:NSMakeRange(0, versionId.length)];
+        if (match == nil) return nil;
+        base = [versionId substringWithRange:[match rangeAtIndex:1]];
     }
     NSString *baseJson = [versionsDir stringByAppendingPathComponent:[NSString stringWithFormat:@"%@/%@.json", base, base]];
     if ([NSFileManager.defaultManager fileExistsAtPath:baseJson]) return nil;
