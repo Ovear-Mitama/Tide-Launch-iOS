@@ -370,8 +370,6 @@
 "download.install.success" = "The download finished successfully.";
 "download.install.version.success" = "Minecraft %@ has been installed.";
 "download.install.file.success" = "%@ has been installed.";
-"download.account.required.title" = "Account Required";
-"download.account.required" = "Please sign in with an online account before downloading.";
 "download.manage.title" = "Installed Versions";
 "download.manage.empty" = "No installed versions yet.\nDownload one from the Download center.";
 "download.manage.tap_rename" = "Tap to rename · swipe to delete";

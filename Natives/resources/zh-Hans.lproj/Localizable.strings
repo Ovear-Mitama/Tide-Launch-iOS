@@ -325,8 +325,6 @@
 "download.install.success" = "下载已成功完成。";
 "download.install.version.success" = "Minecraft %@ 已安装。";
 "download.install.file.success" = "%@ 已安装。";
-"download.account.required.title" = "需要账户";
-"download.account.required" = "请先登录在线账户，然后再下载。";
 "download.manage.title" = "已安装版本";
 "download.manage.empty" = "暂无已安装的版本。\n请前往下载中心下载。";
 "download.manage.tap_rename" = "点按重命名 · 左滑删除";

@@ -2,7 +2,6 @@
 
 #import <objc/runtime.h>
 
-#import "authenticator/BaseAuthenticator.h"
 #import "installer/modpack/ModpackAPI.h"
 #import "AFNetworking.h"
 #import "LauncherNavigationController.h"
@@ -46,8 +45,6 @@ static const NSInteger PLDownloadMaxRetry = 3;
     // logSuccess?
     if (fileExists && [self checkSHA:sha forFile:path altName:altName]) {
         if (success) success();
-        return nil;
-    } else if (![self checkAccessWithDialog:YES]) {
         return nil;
     }
 
@@ -402,19 +399,6 @@ static const NSInteger PLDownloadMaxRetry = 3;
     NSString *errorStr = [NSString stringWithFormat:localize(@"launcher.mcl.error_download", NULL), file, error.localizedDescription];
     NSLog(@"[MCDL] Error: %@ %@", errorStr, NSThread.callStackSymbols);
     [self finishDownloadWithErrorString:errorStr];
-}
-
-// Check if the account has permission to download
-- (BOOL)checkAccessWithDialog:(BOOL)show {
-    // for now
-    BOOL accessible = [BaseAuthenticator.current.authData[@"username"] hasPrefix:@"Demo."] || BaseAuthenticator.current.authData[@"xboxGamertag"] != nil;
-    if (!accessible) {
-        [self.progress cancel];
-        if (show) {
-            [self finishDownloadWithErrorString:@"Minecraft can't be legally installed when logged in with a local account. Please switch to an online account to continue."];
-        }
-    }
-    return accessible;
 }
 
 // Check SHA of the file

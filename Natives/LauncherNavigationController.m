@@ -457,10 +457,6 @@ static void *ProgressObserverContext = &ProgressObserverContext;
 
 - (void)installGameVersion:(NSDictionary *)version {
     if (self.task) return; // a download is already in progress
-    if (BaseAuthenticator.current == nil) {
-        showDialog(localize(@"download.account.required.title", nil), localize(@"download.account.required", nil));
-        return;
-    }
     self.installOnly = YES;
     self.installOnlyVersionId = version[@"id"];
     self.installOnlySuccessMessage = [NSString stringWithFormat:localize(@"download.install.version.success", nil), version[@"id"]];
@@ -492,10 +488,6 @@ static void *ProgressObserverContext = &ProgressObserverContext;
 
 - (void)installModrinthFile:(NSDictionary *)file toFolder:(NSString *)folder {
     if (self.task) return;
-    if (BaseAuthenticator.current == nil) {
-        showDialog(localize(@"download.account.required.title", nil), localize(@"download.account.required", nil));
-        return;
-    }
     NSString *filename = file[@"filename"];
     if (![filename length]) return;
     self.installOnly = YES;
