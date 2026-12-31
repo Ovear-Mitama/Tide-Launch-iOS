@@ -112,6 +112,7 @@ static PLProfiles* current;
 - (void)setSelectedProfileName:(NSString *)name {
     self.profileDict[@"selectedProfile"] = (id)name;
     [self save];
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"PLProfilesSelectionChanged" object:self];
 }
 
 - (void)save {

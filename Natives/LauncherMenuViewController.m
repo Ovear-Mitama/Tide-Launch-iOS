@@ -10,6 +10,8 @@
 #import "LauncherPreferencesViewController.h"
 #import "LauncherProfilesViewController.h"
 #import "DownloadCenterViewController.h"
+#import "AutoLoaderInstallViewController.h"
+#import "ModManageViewController.h"
 #import "PLProfiles.h"
 #import "UIButton+AFNetworking.h"
 #import "UIImageView+AFNetworking.h"
@@ -39,12 +41,23 @@
     return item;
 }
 
++ (LauncherMenuCustomItem *)sectionHeader:(NSString *)title {
+    LauncherMenuCustomItem *item = [[LauncherMenuCustomItem alloc] init];
+    item.title = title;
+    item.isSectionHeader = YES;
+    return item;
+}
+
 @end
 
 @interface LauncherMenuViewController()
 @property(nonatomic) NSMutableArray<LauncherMenuCustomItem*> *options;
 @property(nonatomic) UILabel *statusLabel;
 @property(nonatomic) int lastSelectedIndex;
+@property(nonatomic) NSInteger accountRowIndex;
+@property(nonatomic) NSInteger instanceRowIndex;
+@property(nonatomic) NSInteger profilesRowIndex;
+@property(nonatomic) NSInteger downloadRowIndex;
 @end
 
 @implementation LauncherMenuViewController
@@ -61,28 +74,69 @@
     self.navigationItem.titleView = titleView;
     [titleView sizeToFit];
     
-    self.options = @[
-        [LauncherMenuCustomItem vcClass:LauncherNewsViewController.class],
-        [LauncherMenuCustomItem vcClass:LauncherProfilesViewController.class],
-        [LauncherMenuCustomItem vcClass:LauncherPreferencesViewController.class],
-        [LauncherMenuCustomItem vcClass:DownloadCenterViewController.class],
-    ].mutableCopy;
+    // Sidebar: navigation entries live in the left sidebar,
+    // grouped into "Account", "Game" and "General" sections.
+    NSMutableArray<LauncherMenuCustomItem *> *options = [NSMutableArray new];
+    __weak LauncherMenuViewController *weakSelf = self;
+
+    // Landing page (home) - no section header above the first entry
+    [options addObject:[LauncherMenuCustomItem vcClass:LauncherNewsViewController.class]];
+
+    // ---- Account
+    [options addObject:[LauncherMenuCustomItem sectionHeader:localize(@"home.section.account", nil)]];
+    self.accountRowIndex = options.count;
+    [options addObject:[LauncherMenuCustomItem
+                         title:localize(@"home.account.none.title", nil)
+                     imageName:@"person.fill"
+                        action:^{
+        [weakSelf openAccountSelectorForRow:weakSelf.accountRowIndex];
+    }]];
+
+    // ---- Game
+    [options addObject:[LauncherMenuCustomItem sectionHeader:localize(@"home.section.game", nil)]];
+    self.instanceRowIndex = options.count;
+    [options addObject:[LauncherMenuCustomItem
+                         title:localize(@"home.current_instance.none.title", nil)
+                     imageName:@"cube.fill"
+                        action:^{
+        if (PLProfiles.current.selectedProfile == nil) {
+            [weakSelf selectSidebarRow:weakSelf.downloadRowIndex];
+        } else {
+            [weakSelf selectSidebarRow:weakSelf.profilesRowIndex];
+        }
+    }]];
+    self.profilesRowIndex = options.count;
+    [options addObject:[LauncherMenuCustomItem vcClass:LauncherProfilesViewController.class]];
+    self.downloadRowIndex = options.count;
+    [options addObject:[LauncherMenuCustomItem vcClass:DownloadCenterViewController.class]];
+    [options addObject:[LauncherMenuCustomItem vcClass:ModManageViewController.class]];
+    [options addObject:[LauncherMenuCustomItem vcClass:AutoLoaderInstallViewController.class]];
+
+    // ---- General
+    [options addObject:[LauncherMenuCustomItem sectionHeader:localize(@"home.section.general", nil)]];
+    [options addObject:[LauncherMenuCustomItem vcClass:LauncherPreferencesViewController.class]];
     if (realUIIdiom != UIUserInterfaceIdiomTV) {
-        [self.options addObject:(id)[LauncherMenuCustomItem
+        [options addObject:(id)[LauncherMenuCustomItem
                                      title:localize(@"launcher.menu.custom_controls", nil)
                                      imageName:@"MenuCustomControls" action:^{
             [contentNavigationController performSelector:@selector(enterCustomControls)];
         }]];
     }
-    [self.options addObject:
+    [options addObject:
      (id)[LauncherMenuCustomItem
           title:localize(@"launcher.menu.execute_jar", nil)
           imageName:@"MenuInstallJar" action:^{
         [contentNavigationController performSelector:@selector(enterModInstaller)];
     }]];
+    [options addObject:
+     (id)[LauncherMenuCustomItem
+          title:localize(@"home.row.changelog", nil)
+          imageName:@"doc.text.fill" action:^{
+        openLink(weakSelf, [NSURL URLWithString:@"https://wiki.angelauramc.dev/patchnotes/changelogs/IOS.html"]);
+    }]];
     
     // TODO: Finish log-uploading service integration
-    [self.options addObject:
+    [options addObject:
      (id)[LauncherMenuCustomItem
           title:localize(@"login.menu.sendlogs", nil)
           imageName:@"square.and.arrow.up" action:^{
@@ -109,12 +163,18 @@
     dateFormatter.dateFormat = @"MM-dd";
     NSString* date = [dateFormatter stringFromDate:NSDate.date];
     if([date isEqualToString:@"06-29"] || [date isEqualToString:@"06-30"] || [date isEqualToString:@"07-01"]) {
-        [self.options addObject:(id)[LauncherMenuCustomItem
+        [options addObject:(id)[LauncherMenuCustomItem
                                      title:@"Technoblade never dies!"
                                      imageName:@"" action:^{
             openLink(self, [NSURL URLWithString:@"https://youtu.be/DPMluEVUqS0"]);
         }]];
     }
+    self.options = options;
+
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(profilesSelectionChanged:)
+                                                 name:@"PLProfilesSelectionChanged"
+                                               object:nil];
     
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     // Sidebar: subtle contrast against the content pane
@@ -167,6 +227,7 @@
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    [self.tableView reloadData];
     [self restoreHighlightedSelection];
 }
 
@@ -193,22 +254,141 @@
     [self.tableView selectRowAtIndexPath:indexPath animated:NO scrollPosition:UITableViewScrollPositionNone];
 }
 
+- (void)profilesSelectionChanged:(NSNotification *)notification {
+    // Refresh the "current instance" row when the selected profile changes,
+    // e.g. picked from the instance list, version download or loader install.
+    __weak LauncherMenuViewController *weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [weakSelf.tableView reloadData];
+        [weakSelf restoreHighlightedSelection];
+    });
+}
+
+- (void)selectSidebarRow:(NSInteger)row {
+    if (row < 0 || row >= (NSInteger)self.options.count) {
+        return;
+    }
+    NSIndexPath *indexPath = [NSIndexPath indexPathForRow:row inSection:0];
+    [self.tableView selectRowAtIndexPath:indexPath animated:NO scrollPosition:UITableViewScrollPositionNone];
+    [self tableView:self.tableView didSelectRowAtIndexPath:indexPath];
+}
+
+- (void)openAccountSelectorForRow:(NSInteger)row {
+    UITableViewCell *sourceCell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0]];
+    __weak LauncherMenuViewController *weakSelf = self;
+    AccountListViewController *vc = [[AccountListViewController alloc] init];
+    vc.whenDelete = ^void(NSString *name) {
+        if ([name isEqualToString:getPrefObject(@"internal.selected_account")]) {
+            BaseAuthenticator.current = nil;
+            setPrefObject(@"internal.selected_account", @"");
+            [weakSelf updateAccountInfo];
+        }
+    };
+    vc.whenItemSelected = ^void() {
+        setPrefObject(@"internal.selected_account", BaseAuthenticator.current.authData[@"username"]);
+        [weakSelf updateAccountInfo];
+    };
+    vc.modalPresentationStyle = UIModalPresentationPopover;
+    vc.preferredContentSize = CGSizeMake(350, 250);
+    UIPopoverPresentationController *popoverController = vc.popoverPresentationController;
+    popoverController.sourceView = sourceCell ?: self.view;
+    popoverController.sourceRect = sourceCell ? sourceCell.bounds : self.view.bounds;
+    popoverController.permittedArrowDirections = UIPopoverArrowDirectionAny;
+    popoverController.delegate = vc;
+    [self presentViewController:vc animated:YES completion:nil];
+}
+
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section
 {
     return self.options.count;
 }
 
+- (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath
+{
+    LauncherMenuCustomItem *item = self.options[indexPath.row];
+    if (item.isSectionHeader) {
+        return 32;
+    }
+    if (indexPath.row == self.accountRowIndex || indexPath.row == self.instanceRowIndex) {
+        return 54;
+    }
+    return 46;
+}
+
+- (NSIndexPath *)tableView:(UITableView *)tableView willSelectRowAtIndexPath:(NSIndexPath *)indexPath
+{
+    LauncherMenuCustomItem *item = self.options[indexPath.row];
+    return item.isSectionHeader ? nil : indexPath;
+}
+
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
 {
-    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"cell"];
-    if (cell == nil) {
-        cell = [[LauncherMenuCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"cell"];
+    LauncherMenuCustomItem *item = self.options[indexPath.row];
+    if (item.isSectionHeader) {
+        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"sectionHeader"];
+        if (cell == nil) {
+            cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"sectionHeader"];
+            cell.selectionStyle = UITableViewCellSelectionStyleNone;
+            cell.backgroundColor = UIColor.clearColor;
+            cell.textLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+            cell.textLabel.textColor = UIColor.secondaryLabelColor;
+        }
+        cell.textLabel.text = item.title;
+        return cell;
     }
 
-    cell.textLabel.text = [self.options[indexPath.row] title];
+    BOOL isDynamicRow = (indexPath.row == self.accountRowIndex || indexPath.row == self.instanceRowIndex);
+    NSString *identifier = isDynamicRow ? @"dynamicCell" : @"cell";
+    LauncherMenuCell *cell = [tableView dequeueReusableCellWithIdentifier:identifier];
+    if (cell == nil) {
+        cell = [[LauncherMenuCell alloc] initWithStyle:(isDynamicRow ? UITableViewCellStyleSubtitle : UITableViewCellStyleDefault)
+                                   reuseIdentifier:identifier];
+        if (isDynamicRow) {
+            cell.detailTextLabel.font = [UIFont systemFontOfSize:12];
+            cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+            cell.detailTextLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+            cell.textLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+        }
+    }
+
+    cell.detailTextLabel.text = nil;
+    cell.textLabel.text = item.title;
+    if (indexPath.row == self.accountRowIndex) {
+        // Same content as the home page "account" card, now in the sidebar
+        NSDictionary *account = BaseAuthenticator.current.authData;
+        if (account != nil) {
+            NSString *username = account[@"username"] ?: @"";
+            BOOL isDemo = [username hasPrefix:@"Demo."];
+            if (isDemo) {
+                username = [username substringFromIndex:5];
+            }
+            id subtitle;
+            if (isDemo) {
+                subtitle = localize(@"login.option.demo", nil);
+            } else if (account[@"xboxGamertag"] == nil) {
+                subtitle = localize(@"login.option.local", nil);
+            } else {
+                subtitle = account[@"xboxGamertag"];
+            }
+            cell.textLabel.text = username;
+            cell.detailTextLabel.text = [subtitle isKindOfClass:NSString.class] ? subtitle : @"";
+        } else {
+            cell.textLabel.text = localize(@"home.account.none.title", nil);
+            cell.detailTextLabel.text = localize(@"home.account.none.subtitle", nil);
+        }
+    } else if (indexPath.row == self.instanceRowIndex) {
+        // "Current instance" card, showing the active profile's name and version
+        NSDictionary *profile = PLProfiles.current.selectedProfile;
+        if (profile != nil) {
+            cell.textLabel.text = profile[@"name"] ?: profile[@"lastVersionId"] ?: @"";
+            cell.detailTextLabel.text = [NSString stringWithFormat:localize(@"home.current_instance.subtitle", nil), profile[@"lastVersionId"] ?: @""];
+        } else {
+            cell.textLabel.text = localize(@"home.current_instance.none.title", nil);
+            cell.detailTextLabel.text = localize(@"home.current_instance.none.subtitle", nil);
+        }
+    }
     
-    UIImage *origImage = [UIImage systemImageNamed:[self.options[indexPath.row]
-        performSelector:@selector(imageName)]];
+    UIImage *origImage = [UIImage systemImageNamed:item.imageName];
     if (origImage) {
         UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(40, 40)];
         UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext*_Nonnull myContext) {
@@ -216,13 +396,10 @@
             [origImage drawInRect:CGRectMake(20 - origImage.size.width*scaleFactor/2, 0, origImage.size.width*scaleFactor, 40)];
         }];
         cell.imageView.image = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-    }
-    
-    if (cell.imageView.image == nil) {
+    } else {
         cell.imageView.layer.magnificationFilter = kCAFilterNearest;
         cell.imageView.layer.minificationFilter = kCAFilterNearest;
-        cell.imageView.image = [UIImage imageNamed:[self.options[indexPath.row]
-            performSelector:@selector(imageName)]];
+        cell.imageView.image = [UIImage imageNamed:item.imageName];
         cell.imageView.image = [cell.imageView.image _imageWithSize:CGSizeMake(40, 40)];
     }
     return cell;
@@ -231,6 +408,9 @@
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath
 {
     LauncherMenuCustomItem *selected = self.options[indexPath.row];
+    if (selected.isSectionHeader) {
+        return;
+    }
     
     if (selected.action != nil) {
         [self restoreHighlightedSelection];
@@ -243,9 +423,17 @@
             [contentNavigationController setViewControllers:selected.vcArray animated:NO];
             self.lastSelectedIndex = indexPath.row;
         }
-        selected.vcArray[0].navigationItem.rightBarButtonItem = self.accountBtnItem;
+        // The home page has no account button: the account entry
+        // lives in the sidebar now, so keep the home pane clean.
+        if ([selected.vcArray[0] isKindOfClass:LauncherNewsViewController.class]) {
+            selected.vcArray[0].navigationItem.rightBarButtonItem = nil;
+        } else {
+            selected.vcArray[0].navigationItem.rightBarButtonItem = self.accountBtnItem;
+        }
         selected.vcArray[0].navigationItem.leftBarButtonItem = self.splitViewController.displayModeButtonItem;
         selected.vcArray[0].navigationItem.leftItemsSupplementBackButton = true;
+        [self.tableView reloadData];
+        [self restoreHighlightedSelection];
     }
 }
 
@@ -289,6 +477,7 @@
         }
         [self.accountButton setImage:[UIImage imageNamed:@"DefaultAccount"] forState:UIControlStateNormal];
         [self.accountButton sizeToFit];
+        [self.tableView reloadData];
         return;
     }
 
@@ -343,6 +532,8 @@
     if ([tableVC isKindOfClass:UITableViewController.class]) {
         [tableVC.tableView reloadData];
     }
+    // Keep the sidebar "Account" row in sync with the current account
+    [self.tableView reloadData];
 }
 
 - (void)displayProgress:(NSString *)status {
