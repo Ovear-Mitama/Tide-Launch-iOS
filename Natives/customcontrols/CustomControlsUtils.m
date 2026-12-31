@@ -223,9 +223,101 @@ BOOL convertLayoutIfNecessary(NSMutableDictionary* dict) {
     return YES;
 }
 
+// Display names of the built-in touch controls. The English name is the lookup
+// key, so buttons renamed by the user are never translated.
+static NSDictionary<NSString *, NSString *> *defaultControlNameKeyMap(void) {
+    static NSDictionary<NSString *, NSString *> *map;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        map = @{
+            @"Jump": @"control.name.jump",
+            @"Runtime\nMenu": @"control.name.runtime_menu",
+            @"Shift": @"control.name.shift",
+            @"Right\nClick": @"control.name.right_click",
+            @"Left\nClick": @"control.name.left_click",
+            @"Middle\nClick": @"control.name.middle_click",
+            @"Sprint": @"control.name.sprint",
+            @"Hide\nGUI": @"control.name.hide_gui",
+            @"Pause": @"control.name.pause",
+            @"Inventory": @"control.name.inventory",
+            @"Exit\nMenu": @"control.name.exit_menu",
+            @"More": @"control.name.more",
+            @"Third\nperson": @"control.name.third_person",
+            @"Debug\nMenu": @"control.name.debug_menu",
+            @"Mouse\nToggle": @"control.name.mouse_toggle",
+            @"Chat": @"control.name.chat",
+            @"Keyboard": @"control.name.keyboard",
+            @"Player\nList": @"control.name.player_list",
+        };
+    });
+    return map;
+}
+
+static NSString *localizedDefaultControlName(NSString *name) {
+    if (![name isKindOfClass:NSString.class]) return name;
+    NSString *key = defaultControlNameKeyMap()[name];
+    if (key.length == 0) return name;
+    NSString *value = localize(key, nil);
+    if (![value isKindOfClass:NSString.class] || value.length == 0 || [value isEqualToString:key]) {
+        return name;
+    }
+    return value;
+}
+
+static BOOL localizeDefaultControlButton(NSMutableDictionary *button) {
+    if (![button isKindOfClass:NSMutableDictionary.class]) return NO;
+    NSString *name = button[@"name"];
+    if (![name isKindOfClass:NSString.class]) return NO;
+    NSString *localized = localizedDefaultControlName(name);
+    if ([localized isEqualToString:name]) return NO;
+    button[@"name"] = localized;
+    return YES;
+}
+
+// Older installations already have an English default.json on disk. Translate
+// its untouched built-in labels so the on-screen buttons follow the UI language.
+static void localizeExistingDefaultControlLayout(NSString *path) {
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    if (data.length == 0) return;
+    NSError *error = nil;
+    id parsed = [NSJSONSerialization JSONObjectWithData:data
+        options:NSJSONReadingMutableContainers error:&error];
+    if (![parsed isKindOfClass:NSMutableDictionary.class]) {
+        NSDebugLog(@"[Controls] Failed to read the default layout: %@", error);
+        return;
+    }
+    NSMutableDictionary *dict = (NSMutableDictionary *)parsed;
+    BOOL changed = NO;
+    id controls = dict[@"mControlDataList"];
+    if ([controls isKindOfClass:NSArray.class]) {
+        for (NSMutableDictionary *button in controls) {
+            changed |= localizeDefaultControlButton(button);
+        }
+    }
+    id drawers = dict[@"mDrawerDataList"];
+    if ([drawers isKindOfClass:NSArray.class]) {
+        for (NSMutableDictionary *drawer in drawers) {
+            if (![drawer isKindOfClass:NSMutableDictionary.class]) continue;
+            changed |= localizeDefaultControlButton(drawer[@"properties"]);
+            id subButtons = drawer[@"buttonProperties"];
+            if ([subButtons isKindOfClass:NSArray.class]) {
+                for (NSMutableDictionary *button in subButtons) {
+                    changed |= localizeDefaultControlButton(button);
+                }
+            }
+        }
+    }
+    if (!changed) return;
+    NSOutputStream *os = [[NSOutputStream alloc] initToFileAtPath:path append:NO];
+    [os open];
+    [NSJSONSerialization writeJSONObject:dict toStream:os options:NSJSONWritingPrettyPrinted error:nil];
+    [os close];
+}
+
 void generateAndSaveDefaultControl() {
     NSString *defaultPath = [NSString stringWithFormat:@"%s/controlmap/default.json", getenv("AME_HOME")];
     if ([NSFileManager.defaultManager fileExistsAtPath:defaultPath]) {
+        localizeExistingDefaultControlLayout(defaultPath);
         return;
     }
 
@@ -236,67 +328,67 @@ void generateAndSaveDefaultControl() {
     dict[@"mControlDataList"] = [NSMutableArray new];
     dict[@"mDrawerDataList"] = [NSMutableArray new];
     dict[@"mJoystickDataList"] = [NSMutableArray new];
-    [dict[@"mControlDataList"] addObject:createDefaultControlButton(@"Jump",
+    [dict[@"mControlDataList"] addObject:createDefaultControlButton(localizedDefaultControlName(@"Jump"),
         (int[]){GLFW_KEY_SPACE,0,0,0},
         @"0.94878495 * ${screen_width} - (px(69.6) / 100.0 * ${preferred_scale}) - (px(69.6) / 100.0 * ${preferred_scale}) - ${margin} + (px(69.6) / 100.0 * ${preferred_scale}) + ${margin} - (px(69.6) / 100.0 * ${preferred_scale}) - ${margin} + (px(69.6) / 100.0 * ${preferred_scale}) + ${margin}",
         @"0.31131014 * ${screen_height} + (px(69.6) /100.0 * ${preferred_scale}) + ${margin}",
         69.6, 69.6, NO, NO, YES, NO, 0
     )];
-    [dict[@"mControlDataList"] addObject:createDefaultControlButton(@"Runtime\nMenu",
+    [dict[@"mControlDataList"] addObject:createDefaultControlButton(localizedDefaultControlName(@"Runtime\nMenu"),
         (int[]){SPECIALBTN_MENU,0,0,0},
         @"1.0 * ${screen_width} - (px(69.6) / 100.0 * ${preferred_scale}) - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} + (px(104.8) / 100.0 * ${preferred_scale}) + ${margin} - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} + (px(104.8) / 100.0 * ${preferred_scale}) + ${margin} - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} + (px(104.8) / 100.0 * ${preferred_scale}) + ${margin}",
         @"0.0 * ${screen_height}",
         104.8, 39.2, NO, NO, YES, YES, 0
     )];
-    [dict[@"mControlDataList"] addObject:createDefaultControlButton(@"Shift",
+    [dict[@"mControlDataList"] addObject:createDefaultControlButton(localizedDefaultControlName(@"Shift"),
         (int[]){GLFW_KEY_LEFT_SHIFT,0,0,0},
         @"0.94878495 * ${screen_width} - (px(69.6) / 100.0 * ${preferred_scale}) - (px(69.6) / 100.0 * ${preferred_scale}) - ${margin} + (px(69.6) / 100.0 * ${preferred_scale}) + ${margin} - (px(69.6) / 100.0 * ${preferred_scale}) - ${margin} + (px(69.6) / 100.0 * ${preferred_scale}) + ${margin} - (px(69.6) / 100.0 * ${preferred_scale}) - ${margin} + (px(69.6) / 100.0 * ${preferred_scale}) + ${margin}",
         @"0.31131014 * ${screen_height}",
         69.6, 69.6, YES, NO, YES, YES, 0
     )];
-    [dict[@"mControlDataList"] addObject:createDefaultControlButton(@"Right\nClick",
+    [dict[@"mControlDataList"] addObject:createDefaultControlButton(localizedDefaultControlName(@"Right\nClick"),
         (int[]){SPECIALBTN_MOUSESEC,0,0,0},
         @"0.8756154 * ${screen_width} - ${width}",
         @"0.8178498 * ${screen_height} - ${height}",
         69.6, 69.6, NO, YES, YES, YES, 0
     )];
-    [dict[@"mControlDataList"] addObject:createDefaultControlButton(@"Left\nClick",
+    [dict[@"mControlDataList"] addObject:createDefaultControlButton(localizedDefaultControlName(@"Left\nClick"),
         (int[]){SPECIALBTN_MOUSEPRI,0,0,0},
         @"0.7756397 * ${screen_width} - ${width}",
         @"0.8224885 * ${screen_height} - ${height}",
         69.6, 69.6, NO, YES, YES, YES, 0
     )];
-    [dict[@"mControlDataList"] addObject:createDefaultControlButton(@"Middle\nClick",
+    [dict[@"mControlDataList"] addObject:createDefaultControlButton(localizedDefaultControlName(@"Middle\nClick"),
         (int[]){SPECIALBTN_MOUSEMID,0,0,0},
         @"0.83548373 * ${screen_width} - ${width}",
         @"0.67798775 * ${screen_height} - ${height}",
         69.6, 69.6, NO, YES, YES, YES, 0
     )];
-    [dict[@"mControlDataList"] addObject:createDefaultControlButton(@"Sprint",
+    [dict[@"mControlDataList"] addObject:createDefaultControlButton(localizedDefaultControlName(@"Sprint"),
         (int[]){GLFW_KEY_LEFT_CONTROL,0,0,0},
         @"0.94878495 * ${screen_width} - (px(69.6) / 100.0 * ${preferred_scale}) - (px(69.6) / 100.0 * ${preferred_scale}) - ${margin} + (px(69.6) / 100.0 * ${preferred_scale}) + ${margin} - (px(69.6) / 100.0 * ${preferred_scale}) - ${margin} + (px(69.6) / 100.0 * ${preferred_scale}) + ${margin} - ${width} - ${margin}",
         @"0.31131014 * ${screen_height}",
         69.6, 69.6, YES, NO, YES, NO, 0
     )];
-    [dict[@"mControlDataList"] addObject:createDefaultControlButton(@"Hide\nGUI",
+    [dict[@"mControlDataList"] addObject:createDefaultControlButton(localizedDefaultControlName(@"Hide\nGUI"),
         (int[]){SPECIALBTN_TOGGLECTRL,0,0,0},
         @"1.0 * ${screen_width} - (px(69.6) / 100.0 * ${preferred_scale}) - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} + (px(104.8) / 100.0 * ${preferred_scale}) + ${margin} - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} + (px(104.8) / 100.0 * ${preferred_scale}) + ${margin} - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} + (px(104.8) / 100.0 * ${preferred_scale}) + ${margin}",
         @"0.0 * ${screen_height}",
         69.6, 40.0, NO, NO, YES, YES, 0
     )];
-    [dict[@"mControlDataList"] addObject:createDefaultControlButton(@"Pause",
+    [dict[@"mControlDataList"] addObject:createDefaultControlButton(localizedDefaultControlName(@"Pause"),
         (int[]){GLFW_KEY_ESCAPE,0,0,0},
         @"1.0 * ${screen_width} - (px(69.6) / 100.0 * ${preferred_scale}) - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} + (px(104.8) / 100.0 * ${preferred_scale}) + ${margin} - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} + (px(104.8) / 100.0 * ${preferred_scale}) + ${margin} - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} + (px(104.8) / 100.0 * ${preferred_scale}) + ${margin} - ${width} - ${margin}",
         @"0.0 * ${screen_height}",
         104.8, 39.2, NO, NO, YES, NO, 0
     )];
-    [dict[@"mControlDataList"] addObject:createDefaultControlButton(@"Inventory",
+    [dict[@"mControlDataList"] addObject:createDefaultControlButton(localizedDefaultControlName(@"Inventory"),
         (int[]){GLFW_KEY_E,0,0,0},
         @"1.0 * ${screen_width} - (px(69.6) / 100.0 * ${preferred_scale}) - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} + (px(104.8) / 100.0 * ${preferred_scale}) + ${margin} - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} + (px(104.8) / 100.0 * ${preferred_scale}) + ${margin} - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} + (px(104.8) / 100.0 * ${preferred_scale}) + ${margin} - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} - ${width} - ${margin}",
         @"0.0 * ${screen_height}",
         100.0, 40.0, NO, NO, YES, NO, 0
     )];
-    [dict[@"mControlDataList"] addObject:createDefaultControlButton(@"Exit\nMenu",
+    [dict[@"mControlDataList"] addObject:createDefaultControlButton(localizedDefaultControlName(@"Exit\nMenu"),
         (int[]){GLFW_KEY_ESCAPE,0,0,0},
         @"1.0 * ${screen_width} - (px(69.6) / 100.0 * ${preferred_scale}) - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} + (px(104.8) / 100.0 * ${preferred_scale}) + ${margin} - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} + (px(104.8) / 100.0 * ${preferred_scale}) + ${margin} - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} - (px(104.8) / 100.0 * ${preferred_scale}) - ${margin} + (px(104.8) / 100.0 * ${preferred_scale}) + ${margin} - ${width} - ${margin}",
         @"0.0 * ${screen_height}",
@@ -305,44 +397,44 @@ void generateAndSaveDefaultControl() {
 
     NSMutableDictionary *drawer = [NSMutableDictionary new];
     drawer[@"orientation"] = @"FREE";
-    drawer[@"properties"] = createDefaultControlButton(@"More",
+    drawer[@"properties"] = createDefaultControlButton(localizedDefaultControlName(@"More"),
         (int[]){0,0,0,0},
         @"0.0 * ${screen_width}",
         @"0.0 * ${screen_height}",
         96.0, 40.0, NO, NO, YES, YES, 1.5
     );
     drawer[@"buttonProperties"] = [NSMutableArray arrayWithArray:@[
-        createDefaultControlButton(@"Third\nperson",
+        createDefaultControlButton(localizedDefaultControlName(@"Third\nperson"),
             (int[]){GLFW_KEY_F5,0,0,0},
             @"0.0 * ${screen_width} + (px(96.0) / 100.0 * ${preferred_scale}) + ${margin} + (px(96.0) / 100.0 * ${preferred_scale}) + ${margin} - ${width} - ${margin}",
             @"0.0026855469 * ${screen_height} + (px(40.0) /100.0 * ${preferred_scale}) + ${margin} - (px(40.0) /100.0 * ${preferred_scale}) - ${margin} + (px(40.0) /100.0 * ${preferred_scale}) + ${margin} - (px(40.0) /100.0 * ${preferred_scale}) - ${margin}",
             96.0, 40.0, NO, NO, YES, YES, 0
         ),
-        createDefaultControlButton(@"Debug\nMenu",
+        createDefaultControlButton(localizedDefaultControlName(@"Debug\nMenu"),
             (int[]){GLFW_KEY_F3,0,0,0},
             @"0.0 * ${screen_width} + (px(96.0) / 100.0 * ${preferred_scale}) + ${margin} + (px(96.0) / 100.0 * ${preferred_scale}) + ${margin} + (px(96.0) / 100.0 * ${preferred_scale}) + ${margin}",
             @"0.0026855469 * ${screen_height} + (px(40.0) /100.0 * ${preferred_scale}) + ${margin} - (px(40.0) /100.0 * ${preferred_scale}) - ${margin} + (px(40.0) /100.0 * ${preferred_scale}) + ${margin} - (px(40.0) /100.0 * ${preferred_scale}) - ${margin}",
             96.0, 40.0, NO, NO, YES, YES, 0
         ),
-        createDefaultControlButton(@"Mouse\nToggle",
+        createDefaultControlButton(localizedDefaultControlName(@"Mouse\nToggle"),
             (int[]){SPECIALBTN_VIRTUALMOUSE,0,0,0},
             @"0.0 * ${screen_width} + (px(96.0) / 100.0 * ${preferred_scale}) + ${margin} + (px(96.0) / 100.0 * ${preferred_scale}) + ${margin}",
             @"0.0026855469 * ${screen_height} + (px(40.0) /100.0 * ${preferred_scale}) + ${margin} - (px(40.0) /100.0 * ${preferred_scale}) - ${margin} + (px(40.0) /100.0 * ${preferred_scale}) + ${margin} - (px(40.0) /100.0 * ${preferred_scale}) - ${margin} + (px(40.0) /100.0 * ${preferred_scale}) + ${margin}",
             96.0, 40.0, NO, NO, YES, YES, 0
         ),
-        createDefaultControlButton(@"Chat",
+        createDefaultControlButton(localizedDefaultControlName(@"Chat"),
             (int[]){GLFW_KEY_T,0,0,0},
             @"0.0 * ${screen_width} + (px(96.0) / 100.0 * ${preferred_scale}) + ${margin} - ${width} - ${margin}",
             @"0.0026855469 * ${screen_height} + (px(40.0) /100.0 * ${preferred_scale}) + ${margin}",
             96.0, 40.0, NO, NO, YES, YES, 0
         ),
-        createDefaultControlButton(@"Keyboard",
+        createDefaultControlButton(localizedDefaultControlName(@"Keyboard"),
             (int[]){SPECIALBTN_KEYBOARD,0,0,0},
             @"0.0 * ${screen_width} + (px(96.0) / 100.0 * ${preferred_scale}) + ${margin} - (px(96.0) / 100.0 * ${preferred_scale}) - ${margin} + (px(96.0) / 100.0 * ${preferred_scale}) + ${margin}",
             @"0.0026855469 * ${screen_height} + (px(40.0) /100.0 * ${preferred_scale}) + ${margin}",
             96.0, 40.0, NO, NO, YES, YES, 0
         ),
-        createDefaultControlButton(@"Player\nList",
+        createDefaultControlButton(localizedDefaultControlName(@"Player\nList"),
             (int[]){GLFW_KEY_TAB,0,0,0},
             @"0.0 * ${screen_width} + (px(96.0) / 100.0 * ${preferred_scale}) + ${margin} + (px(96.0) / 100.0 * ${preferred_scale}) + ${margin}",
             @"0.0026855469 * ${screen_height} + (px(40.0) /100.0 * ${preferred_scale}) + ${margin} - (px(40.0) /100.0 * ${preferred_scale}) - ${margin} + (px(40.0) /100.0 * ${preferred_scale}) + ${margin} - ${height} - ${margin}",
@@ -351,7 +443,7 @@ void generateAndSaveDefaultControl() {
     ]];
     [dict[@"mDrawerDataList"] addObject:drawer];
 
-    NSMutableDictionary *joystick = createDefaultControlButton(@"button",
+    NSMutableDictionary *joystick = createDefaultControlButton(localizedDefaultControlName(@"button"),
         (int[]){0,0,0,0},
         @"0.02326631 * ${screen_width}",
         @"0.9753418 * ${screen_height} - ${height}",

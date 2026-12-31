@@ -1,4 +1,4 @@
-/*
+﻿/*
   Localizable.strings
   StringLocalization
 */
@@ -134,7 +134,7 @@
 
 "preference.section.general" = "General Settings";
 "preference.section.video" = "Video and Audio Settings";
-"preference.section.footer.video" = "Auto renderer allows Amethyst to choose the best option based on Minecraft version. Decreasing resolution reduces GPU workload for better performance. Graphics API selects OpenGL or Vulkan for Minecraft 26.2+.";
+"preference.section.footer.video" = "Auto renderer allows Amethyst to choose the best option based on Minecraft version. Decreasing resolution reduces GPU workload for better performance. Graphics API selects OpenGL or MoltenVK (Vulkan) for Minecraft 26.2+.";
 "preference.section.control" = "Control customization";
 "preference.section.debug" = "UI Debugging settings";
 "preference.section.footer.debug" = "You may need to restart the launcher for changes to take effect.";
@@ -190,11 +190,11 @@
 "preference.detail.renderer" = "Change the OpenGL render engine to use. Zink is temporarily disabled on iOS 16 and later to diagnose issues.";
 
 "preference.title.graphics_api" = "Graphics API";
-"preference.detail.graphics_api" = "Choose the graphics backend for Minecraft 26.2 and newer. Vulkan runs through MoltenVK and is experimental; older versions always use OpenGL.";
+"preference.detail.graphics_api" = "Choose the graphics backend for Minecraft 26.2 and newer. Vulkan is provided by MoltenVK (Vulkan over Metal) and is experimental; older versions always use OpenGL.";
 "preference.title.graphics_api.auto" = "Auto (Game Default)";
 "preference.title.graphics_api.opengl" = "OpenGL";
-"preference.title.graphics_api.vulkan" = "Vulkan (Experimental)";
-"graphics_api.warn.unsupported" = "Vulkan requires Minecraft 26.2 or newer. This version will launch with OpenGL instead.";
+"preference.title.graphics_api.vulkan" = "MoltenVK (Vulkan, Experimental)";
+"graphics_api.warn.unsupported" = "MoltenVK (Vulkan) requires Minecraft 26.2 or newer. This version will launch with OpenGL instead.";
 
 "preference.title.resolution" = "Resolution (%)";
 "preference.detail.resolution" = "Allows you to decrease the game resolution.";
@@ -493,10 +493,37 @@
 "home.row.settings" = "Settings";
 "home.row.controls" = "Custom controls";
 "home.row.changelog" = "Changelog";
-"preference.title.renderer.release.vulkan" = "Vulkan (26.2+)";
-"preference.title.renderer.debug.vulkan" = "Vulkan (26.2+) - native Vulkan through MoltenVK, EXPERIMENTAL";
+"preference.title.renderer.release.vulkan" = "MoltenVK (Vulkan, 26.2+)";
+"preference.title.renderer.debug.vulkan" = "MoltenVK (Vulkan, 26.2+) - Vulkan over Metal, EXPERIMENTAL";
 "download.game.loader.title" = "Install Minecraft %@";
 "download.game.loader.message" = "Choose a mod loader to install together with this version, or install the vanilla game only.";
 "download.game.loader.vanilla" = "Vanilla only";
 "download.game.selected.title" = "Version selected";
 "download.game.selected" = "Instance %@ is now selected. Tap Play to launch the game.";
+
+"control.name.jump" = "Jump";
+"control.name.runtime_menu" = "Runtime\nMenu";
+"control.name.shift" = "Shift";
+"control.name.right_click" = "Right\nClick";
+"control.name.left_click" = "Left\nClick";
+"control.name.middle_click" = "Middle\nClick";
+"control.name.sprint" = "Sprint";
+"control.name.hide_gui" = "Hide\nGUI";
+"control.name.pause" = "Pause";
+"control.name.inventory" = "Inventory";
+"control.name.exit_menu" = "Exit\nMenu";
+"control.name.more" = "More";
+"control.name.third_person" = "Third\nperson";
+"control.name.debug_menu" = "Debug\nMenu";
+"control.name.mouse_toggle" = "Mouse\nToggle";
+"control.name.chat" = "Chat";
+"control.name.keyboard" = "Keyboard";
+"control.name.player_list" = "Player\nList";
+"custom_controls.name_placeholder" = "Name";
+"custom_controls.new_button" = "New";
+"custom_controls.width" = "width";
+"custom_controls.height" = "height";
+"launcher.version_placeholder" = "Specify version...";
+"installer.search_versions" = "Search versions";
+"download.center.section.game" = "Game";
+"download.center.section.resources" = "Resources";

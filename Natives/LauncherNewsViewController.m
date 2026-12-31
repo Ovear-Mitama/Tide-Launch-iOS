@@ -16,6 +16,7 @@
 @property(nonatomic, strong) CAGradientLayer *backgroundGradient;
 @property(nonatomic, strong) UILabel *instanceLabel;
 @property(nonatomic, strong) UIButton *playButton;
+@property(nonatomic, strong) UIButton *versionButton;
 @end
 
 @implementation LauncherNewsViewController
@@ -88,10 +89,33 @@
     [self.playButton setTitle:localize(@"Play", nil) forState:UIControlStateNormal];
     [self.playButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     self.playButton.titleLabel.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
-    self.playButton.backgroundColor = LauncherTheme.accentColor;
-    self.playButton.layer.cornerRadius = 14;
+    self.playButton.backgroundColor = UIColor.clearColor;
     [self.playButton addTarget:self action:@selector(actionPlay:) forControlEvents:UIControlEventTouchUpInside];
-    [self.view addSubview:self.playButton];
+
+    // Split launch button: the left part starts the game, the right chevron
+    // opens a menu to switch the current instance (like the launcher home
+    // page of mainstream desktop launchers).
+    self.versionButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.versionButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.versionButton setImage:[UIImage systemImageNamed:@"chevron.down"] forState:UIControlStateNormal];
+    self.versionButton.tintColor = UIColor.whiteColor;
+    self.versionButton.showsMenuAsPrimaryAction = YES;
+    self.versionButton.accessibilityLabel = localize(@"home.current_instance.title", nil);
+
+    UIView *playContainer = [UIView new];
+    playContainer.translatesAutoresizingMaskIntoConstraints = NO;
+    playContainer.backgroundColor = LauncherTheme.accentColor;
+    playContainer.layer.cornerRadius = 14;
+    playContainer.layer.cornerCurve = kCACornerCurveContinuous;
+    playContainer.clipsToBounds = YES;
+    [self.view addSubview:playContainer];
+    [playContainer addSubview:self.playButton];
+    [playContainer addSubview:self.versionButton];
+
+    UIView *playSeparator = [UIView new];
+    playSeparator.translatesAutoresizingMaskIntoConstraints = NO;
+    playSeparator.backgroundColor = [UIColor colorWithWhite:1 alpha:0.28];
+    [playContainer addSubview:playSeparator];
 
     [NSLayoutConstraint activateConstraints:@[
         [centerStack.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
@@ -100,13 +124,25 @@
         [centerStack.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-24],
         [logoView.widthAnchor constraintEqualToConstant:88],
         [logoView.heightAnchor constraintEqualToConstant:88],
-        [self.playButton.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
-        [self.playButton.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
-        [self.playButton.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-10],
-        [self.playButton.heightAnchor constraintEqualToConstant:52],
+        [playContainer.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
+        [playContainer.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
+        [playContainer.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-10],
+        [playContainer.heightAnchor constraintEqualToConstant:52],
+        [self.playButton.leadingAnchor constraintEqualToAnchor:playContainer.leadingAnchor],
+        [self.playButton.topAnchor constraintEqualToAnchor:playContainer.topAnchor],
+        [self.playButton.bottomAnchor constraintEqualToAnchor:playContainer.bottomAnchor],
+        [self.playButton.trailingAnchor constraintEqualToAnchor:self.versionButton.leadingAnchor],
+        [self.versionButton.trailingAnchor constraintEqualToAnchor:playContainer.trailingAnchor],
+        [self.versionButton.topAnchor constraintEqualToAnchor:playContainer.topAnchor],
+        [self.versionButton.bottomAnchor constraintEqualToAnchor:playContainer.bottomAnchor],
+        [self.versionButton.widthAnchor constraintEqualToConstant:52],
+        [playSeparator.trailingAnchor constraintEqualToAnchor:self.versionButton.leadingAnchor],
+        [playSeparator.topAnchor constraintEqualToAnchor:playContainer.topAnchor],
+        [playSeparator.bottomAnchor constraintEqualToAnchor:playContainer.bottomAnchor],
+        [playSeparator.widthAnchor constraintEqualToConstant:1],
         [self.instanceLabel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:20],
         [self.instanceLabel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-20],
-        [self.instanceLabel.bottomAnchor constraintEqualToAnchor:self.playButton.topAnchor constant:-8],
+        [self.instanceLabel.bottomAnchor constraintEqualToAnchor:playContainer.topAnchor constant:-8],
     ]];
 
     [self refreshHome];
@@ -140,6 +176,7 @@
 #pragma mark - Actions
 
 - (void)refreshHome {
+    [PLProfiles updateCurrent];
     NSDictionary *profile = PLProfiles.current.selectedProfile;
     if (profile != nil) {
         NSString *name = profile[@"name"] ?: profile[@"lastVersionId"] ?: @"";
@@ -148,6 +185,45 @@
     } else {
         self.instanceLabel.text = localize(@"home.current_instance.none.title", nil);
     }
+    self.versionButton.menu = [self buildVersionMenu];
+}
+
+- (UIMenu *)buildVersionMenu {
+    NSMutableArray<UIMenuElement *> *items = [NSMutableArray array];
+    NSDictionary *profiles = PLProfiles.current.profiles;
+    NSArray<NSString *> *names = [profiles.allKeys sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    NSString *selected = PLProfiles.current.selectedProfileName;
+    for (NSString *name in names) {
+        NSDictionary *profile = profiles[name];
+        NSString *versionId = profile[@"lastVersionId"] ?: @"";
+        NSString *title = [NSString stringWithFormat:@"%@ · %@", name, versionId];
+        __weak LauncherNewsViewController *weakSelf = self;
+        UIAction *action = [UIAction actionWithTitle:title
+                                               image:[UIImage systemImageNamed:@"cube"]
+                                          identifier:nil
+                                             handler:^(__kindof UIAction *theAction) {
+            LauncherNewsViewController *strongSelf = weakSelf;
+            if (strongSelf == nil) return;
+            [PLProfiles.current setSelectedProfileName:name];
+            LauncherNavigationController *nav = (LauncherNavigationController *)strongSelf.navigationController;
+            [nav reloadProfileList];
+            [strongSelf refreshHome];
+            [[NSNotificationCenter defaultCenter] postNotificationName:@"PLProfilesSelectionChanged" object:nil];
+        }];
+        if ([name isEqualToString:selected]) {
+            action.state = UIMenuElementStateOn;
+        }
+        [items addObject:action];
+    }
+    if (items.count == 0) {
+        UIAction *empty = [UIAction actionWithTitle:localize(@"home.current_instance.none.title", nil)
+                                               image:nil
+                                          identifier:nil
+                                             handler:^(__kindof UIAction *theAction) {}];
+        empty.attributes = UIMenuElementAttributesDisabled;
+        return [UIMenu menuWithTitle:@"" children:@[empty]];
+    }
+    return [UIMenu menuWithTitle:@"" children:items];
 }
 
 - (void)actionPlay:(UIButton *)sender {

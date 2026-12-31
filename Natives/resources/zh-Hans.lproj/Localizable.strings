@@ -1,4 +1,4 @@
-/*
+﻿/*
   Localizable.strings
   StringLocalization
 */
@@ -119,7 +119,7 @@
 
 "preference.section.general" = "启动器基础设置";
 "preference.section.video" = "视频设置";
-"preference.section.footer.video" = "自动渲染器允许 Amethyst 选择基于 Minecraft 版本的最佳选项。减少分辨率降低GPU 工作量以提高性能。图形 API 可为 Minecraft 26.2+ 选择 OpenGL 或 Vulkan。";
+"preference.section.footer.video" = "自动渲染器允许 Amethyst 选择基于 Minecraft 版本的最佳选项。减少分辨率可降低 GPU 工作量以提高性能。图形 API 可为 Minecraft 26.2+ 选择 OpenGL 或 MoltenVK（Vulkan）。";
 "preference.section.control" = "自定义控制键";
 "preference.section.debug" = "UI设置";
 "preference.section.footer.debug" = "除了调试外，这些设置可能对自定义控件有用。您可能需要重新启动启动器才能使更改生效。";
@@ -179,11 +179,11 @@
 "preference.detail.renderer" = "更改使用的 OpenGL 渲染器";
 
 "preference.title.graphics_api" = "图形 API";
-"preference.detail.graphics_api" = "为 Minecraft 26.2 及更新版本选择图形后端。Vulkan 通过 MoltenVK 运行，尚属实验性功能；旧版本始终使用 OpenGL。";
+"preference.detail.graphics_api" = "为 Minecraft 26.2 及更新版本选择图形后端。Vulkan 由 MoltenVK 提供（在 Metal 上运行 Vulkan），尚属实验性功能；旧版本始终使用 OpenGL。";
 "preference.title.graphics_api.auto" = "自动（游戏默认）";
 "preference.title.graphics_api.opengl" = "OpenGL";
-"preference.title.graphics_api.vulkan" = "Vulkan（实验性）";
-"graphics_api.warn.unsupported" = "Vulkan 需要 Minecraft 26.2 或更新版本。此版本将改用 OpenGL 启动。";
+"preference.title.graphics_api.vulkan" = "MoltenVK（Vulkan，实验性）";
+"graphics_api.warn.unsupported" = "MoltenVK（Vulkan）需要 Minecraft 26.2 或更新版本。此版本将改用 OpenGL 启动。";
 
 "preference.title.resolution" = "分辨率缩放 (%)";
 "preference.detail.resolution" = "降低分辨率可能会提升FPS。默认分辨率为屏幕的分辨率";
@@ -498,11 +498,38 @@
 "home.row.settings" = "设置";
 "home.row.controls" = "自定义按键";
 "home.row.changelog" = "更新日志";
-"preference.title.renderer.release.vulkan" = "Vulkan（26.2+）";
-"preference.title.renderer.debug.vulkan" = "Vulkan（26.2+）— 通过 MoltenVK 原生渲染，实验性";
+"preference.title.renderer.release.vulkan" = "MoltenVK（Vulkan，26.2+）";
+"preference.title.renderer.debug.vulkan" = "MoltenVK（Vulkan，26.2+）— 通过 MoltenVK 在 Metal 上运行 Vulkan，实验性";
 "download.game.loader.title" = "安装 Minecraft %@";
 "download.game.loader.message" = "选择要与此版本一起安装的模组加载器，或仅安装原版游戏。";
 "download.game.loader.vanilla" = "仅安装原版";
 "download.game.selected.title" = "已选择版本";
 "download.game.selected" = "已选中实例 %@，点击右下角开始游戏。";
 "Profiles" = "实例";
+
+"control.name.jump" = "跳跃";
+"control.name.runtime_menu" = "运行\n菜单";
+"control.name.shift" = "潜行";
+"control.name.right_click" = "右键";
+"control.name.left_click" = "左键";
+"control.name.middle_click" = "中键";
+"control.name.sprint" = "疾跑";
+"control.name.hide_gui" = "隐藏\n界面";
+"control.name.pause" = "暂停";
+"control.name.inventory" = "背包";
+"control.name.exit_menu" = "退出\n菜单";
+"control.name.more" = "更多";
+"control.name.third_person" = "第三人称";
+"control.name.debug_menu" = "调试\n菜单";
+"control.name.mouse_toggle" = "鼠标\n切换";
+"control.name.chat" = "聊天";
+"control.name.keyboard" = "键盘";
+"control.name.player_list" = "玩家\n列表";
+"custom_controls.name_placeholder" = "名称";
+"custom_controls.new_button" = "新按键";
+"custom_controls.width" = "宽度";
+"custom_controls.height" = "高度";
+"launcher.version_placeholder" = "选择版本…";
+"installer.search_versions" = "搜索版本";
+"download.center.section.game" = "游戏";
+"download.center.section.resources" = "资源";
