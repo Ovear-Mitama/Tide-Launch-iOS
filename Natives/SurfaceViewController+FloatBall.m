@@ -5,6 +5,7 @@
 @interface QuickSettingsViewController : UIViewController
 @property(nonatomic, weak) SurfaceViewController *surface;
 @property(nonatomic) UILabel *resolutionValueLabel;
+@property(nonatomic) UILabel *memoryValueLabel;
 @end
 
 @implementation QuickSettingsViewController
@@ -71,6 +72,34 @@
     [stack addArrangedSubview:presets];
 
     __weak typeof(self) weakSelf = self;
+
+    // ---- Memory (applies on the next launch) ----
+    long long totalMB = (long long)(NSProcessInfo.processInfo.physicalMemory / 1048576);
+    int autoMemory = getPrefBool(@"java.auto_ram") ? (int)(totalMB * 0.25) : getPrefInt(@"java.allocated_memory");
+    int minMemory = 256;
+    int maxMemory = (int)MIN(8192LL, MAX(1024LL, totalMB * 3 / 4));
+    int memory = MAX(minMemory, MIN(maxMemory, autoMemory));
+    self.memoryValueLabel = [[UILabel alloc] init];
+    self.memoryValueLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+    self.memoryValueLabel.text = [NSString stringWithFormat:@"%@: %d MB",
+        localize(@"quick.memory", nil), memory];
+    [stack addArrangedSubview:self.memoryValueLabel];
+
+    UISlider *memorySlider = [[UISlider alloc] init];
+    memorySlider.minimumValue = (float)minMemory;
+    memorySlider.maximumValue = (float)maxMemory;
+    memorySlider.value = (float)memory;
+    memorySlider.continuous = YES;
+    [memorySlider addTarget:self action:@selector(memoryChanged:)
+        forControlEvents:UIControlEventValueChanged];
+    [stack addArrangedSubview:memorySlider];
+
+    UILabel *memoryHint = [[UILabel alloc] init];
+    memoryHint.font = [UIFont systemFontOfSize:12];
+    memoryHint.textColor = UIColor.secondaryLabelColor;
+    memoryHint.numberOfLines = 0;
+    memoryHint.text = localize(@"quick.memory.hint", nil);
+    [stack addArrangedSubview:memoryHint];
 
     [self addButtonToStack:stack title:localize(@"quick.controls", nil) handler:^{
         SurfaceViewController *s = weakSelf.surface;
@@ -152,6 +181,20 @@
 
 - (void)presetTapped:(UIButton *)sender {
     [self applyResolution:(int)sender.tag];
+}
+
+- (void)applyMemory:(int)value {
+    value = MAX(256, value);
+    self.memoryValueLabel.text = [NSString stringWithFormat:@"%@: %d MB",
+        localize(@"quick.memory", nil), value];
+    setPrefInt(@"java.allocated_memory", value);
+    setPrefBool(@"java.auto_ram", NO);
+}
+
+- (void)memoryChanged:(UISlider *)slider {
+    int value = (int)roundf(slider.value / 64.0f) * 64;
+    slider.value = (float)value;
+    [self applyMemory:value];
 }
 
 @end

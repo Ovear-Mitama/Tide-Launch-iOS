@@ -984,6 +984,11 @@ int touchesMovedCount;
 - (void)touchesBegan:(NSSet *)touches withEvent:(UIEvent *)event
 {
     [super touchesBegan:touches withEvent:event];
+    // Like FCL: touching the game screen brings back on-screen buttons hidden by the toggle button
+    if (self.toggleHidden) {
+        self.toggleHidden = NO;
+        [self updateControlHiddenState:NO];
+    }
     int i = 0;
     for (UITouch *touch in touches) {
         if (touch.type == UITouchTypeIndirectPointer) {

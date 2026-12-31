@@ -4,6 +4,7 @@
 #import "ALTServerConnection.h"
 #import "CustomControlsViewController.h"
 #import "DownloadProgressViewController.h"
+#import "DownloadsViewController.h"
 #import "LauncherTheme.h"
 #import "JavaGUIViewController.h"
 #import "LauncherMenuViewController.h"
@@ -406,6 +407,8 @@ static void *ProgressObserverContext = &ProgressObserverContext;
             [self reloadProfileList];
             NSString *message = self.installOnlySuccessMessage ?: localize(@"download.install.success", nil);
             self.installOnlySuccessMessage = nil;
+            PLDownloadHistoryAdd(self.installOnlyTitle ?: installedVersionId ?: @"", message);
+            self.installOnlyTitle = nil;
             void (^completion)(void) = self.installCompletion;
             self.installCompletion = nil;
             if (completion) {
@@ -459,6 +462,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     if (self.task) return; // a download is already in progress
     self.installOnly = YES;
     self.installOnlyVersionId = version[@"id"];
+    self.installOnlyTitle = version[@"id"];
     self.installOnlySuccessMessage = [NSString stringWithFormat:localize(@"download.install.version.success", nil), version[@"id"]];
     [self setInteractionEnabled:NO forDownloading:YES];
     self.task = [MinecraftResourceDownloadTask new];
@@ -491,6 +495,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     NSString *filename = file[@"filename"];
     if (![filename length]) return;
     self.installOnly = YES;
+    self.installOnlyTitle = filename;
     self.installOnlySuccessMessage = [NSString stringWithFormat:localize(@"download.install.file.success", nil), filename];
     // Install into the active instance's game directory so isolated versions keep their own mods
     NSString *destDir = [[PLProfiles resolvedGameDirForCurrentProfile] stringByAppendingPathComponent:folder];
@@ -526,6 +531,38 @@ static void *ProgressObserverContext = &ProgressObserverContext;
 }
 
 #pragma mark - Profile synchronization for installed versions
+
+- (void)installModpackPackage:(NSString *)packagePath {
+    if (self.task) return;
+    self.installOnly = YES;
+    self.installOnlyVersionId = nil;
+    self.installOnlyTitle = packagePath.lastPathComponent;
+    self.installOnlySuccessMessage = localize(@"download.import.success", nil);
+    [self setInteractionEnabled:NO forDownloading:YES];
+    self.task = [MinecraftResourceDownloadTask new];
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        __weak LauncherNavigationController *weakSelf = self;
+        self.task.handleError = ^{
+            dispatch_async(dispatch_get_main_queue(), ^{
+                weakSelf.installOnly = NO;
+                weakSelf.installOnlySuccessMessage = nil;
+                weakSelf.installOnlyVersionId = nil;
+                weakSelf.installCompletion = nil;
+                [weakSelf setInteractionEnabled:YES forDownloading:YES];
+                weakSelf.task = nil;
+                weakSelf.progressVC = nil;
+            });
+        };
+        [self.task downloadModpackFromPackage:packagePath];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.progressViewMain.observedProgress = self.task.progress;
+            [self.task.progress addObserver:self
+                forKeyPath:@"fractionCompleted"
+                options:NSKeyValueObservingOptionInitial
+                context:ProgressObserverContext];
+        });
+    });
+}
 
 // Every runnable version directory gets a profile, so downloading a version from the
 // download center immediately makes it selectable in the version / profile picker.

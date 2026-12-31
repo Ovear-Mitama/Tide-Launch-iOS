@@ -4,11 +4,14 @@
 #import "VersionManageViewController.h"
 #import "ModManageViewController.h"
 #import "AutoLoaderInstallViewController.h"
+#import "DownloadsViewController.h"
+#import "LauncherNavigationController.h"
 #import "LauncherMenuViewController.h"
 #import "LauncherTheme.h"
 #import "utils.h"
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
-@interface DownloadCenterViewController ()
+@interface DownloadCenterViewController () <UIDocumentPickerDelegate>
 @property(nonatomic) NSArray<NSArray<NSDictionary *> *> *sections;
 @property(nonatomic) NSArray<NSString *> *sectionTitles;
 @end
@@ -41,21 +44,44 @@
               @"title": localize(@"download.center.manage", nil),
               @"detail": localize(@"download.center.manage.detail", nil),
               @"vc": [VersionManageViewController class]},
-        ],
-        @[
-            @{@"icon": @"shippingbox",
-              @"title": localize(@"download.center.modrinth", nil),
-              @"detail": localize(@"download.center.modrinth.detail", nil),
-              @"vc": [ModrinthBrowseViewController class]},
             @{@"icon": @"puzzlepiece.extension",
               @"title": localize(@"download.center.mods", nil),
               @"detail": localize(@"download.center.mods.detail", nil),
               @"vc": [ModManageViewController class]},
         ],
+        @[
+            @{@"icon": @"shippingbox",
+              @"title": localize(@"download.center.type.modpack", nil),
+              @"detail": localize(@"download.center.type.modpack.detail", nil),
+              @"projectType": @"modpack"},
+            @{@"icon": @"photo.on.rectangle.angled",
+              @"title": localize(@"download.center.type.resourcepack", nil),
+              @"detail": localize(@"download.center.type.resourcepack.detail", nil),
+              @"projectType": @"resourcepack"},
+            @{@"icon": @"camera.filters",
+              @"title": localize(@"download.center.type.shader", nil),
+              @"detail": localize(@"download.center.type.shader.detail", nil),
+              @"projectType": @"shader"},
+            @{@"icon": @"puzzlepiece",
+              @"title": localize(@"download.center.type.mod", nil),
+              @"detail": localize(@"download.center.type.mod.detail", nil),
+              @"projectType": @"mod"},
+            @{@"icon": @"square.and.arrow.down",
+              @"title": localize(@"download.center.import", nil),
+              @"detail": localize(@"download.center.import.detail", nil),
+              @"action": @"importModpack"},
+        ],
+        @[
+            @{@"icon": @"arrow.down.circle",
+              @"title": localize(@"download.center.downloadlist", nil),
+              @"detail": localize(@"download.center.downloadlist.detail", nil),
+              @"vc": [DownloadsViewController class]},
+        ],
     ];
     self.sectionTitles = @[
         localize(@"download.center.section.game", nil),
         localize(@"download.center.section.resources", nil),
+        localize(@"download.section.downloadlist", nil),
     ];
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 70;
@@ -110,9 +136,50 @@
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    Class vcClass = self.sections[indexPath.section][indexPath.row][@"vc"];
+    NSDictionary *entry = self.sections[indexPath.section][indexPath.row];
+    if (entry[@"projectType"] != nil) {
+        ModrinthBrowseViewController *vc = [[ModrinthBrowseViewController alloc] initWithProjectType:entry[@"projectType"]];
+        [self.navigationController pushViewController:vc animated:YES];
+        return;
+    }
+    if (entry[@"action"] != nil) {
+        if ([entry[@"action"] isEqualToString:@"importModpack"]) {
+            [self presentImportPicker];
+        }
+        return;
+    }
+    Class vcClass = entry[@"vc"];
     UIViewController *vc = [[vcClass alloc] init];
     [self.navigationController pushViewController:vc animated:YES];
+}
+
+#pragma mark - Import local modpack (.mrpack)
+
+- (void)presentImportPicker {
+    UIDocumentPickerViewController *picker;
+    if (@available(iOS 14.0, *)) {
+        UTType *mrpackType = [UTType typeWithFilenameExtension:@"mrpack"];
+        picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[mrpackType ?: UTTypeData] asCopy:YES];
+    } else {
+        picker = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[@"public.data"] inMode:UIDocumentPickerModeImport];
+    }
+    picker.delegate = self;
+    picker.allowsMultipleSelection = NO;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSURL *url = urls.firstObject;
+    if (url == nil) return;
+    BOOL scoped = [url startAccessingSecurityScopedResource];
+    NSString *path = url.path;
+    [self dismissViewControllerAnimated:YES completion:^{
+        LauncherNavigationController *nav = (LauncherNavigationController *)self.navigationController;
+        if ([nav isKindOfClass:LauncherNavigationController.class]) {
+            [nav installModpackPackage:path];
+        }
+        if (scoped) [url stopAccessingSecurityScopedResource];
+    }];
 }
 
 @end

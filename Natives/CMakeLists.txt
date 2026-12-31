@@ -144,6 +144,7 @@ add_executable(AngelAuraAmethyst
   CustomControlsViewController+UndoManager.m
   DownloadCenterViewController.m
   DownloadProgressViewController.m
+  DownloadsViewController.m
   FileListViewController.m
   GameSurfaceView.m
   GameVersionDownloadViewController.m

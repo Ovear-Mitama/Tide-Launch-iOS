@@ -19,10 +19,12 @@ NSMutableArray<NSDictionary *> *localVersionList, *remoteVersionList;
 // Download center: install without launching.
 - (void)installGameVersion:(NSDictionary *)version;
 - (void)installModrinthFile:(NSDictionary *)file toFolder:(NSString *)folder;
+- (void)installModpackPackage:(NSString *)packagePath;
 // Makes sure a profile exists for an installed version and selects it.
 - (void)ensureProfileForInstalledVersion:(NSString *)versionId;
 
 // Invoked after an install-only download finishes successfully (e.g. to chain a loader install).
 @property(nonatomic, copy) void (^installCompletion)(void);
+@property(nonatomic, copy) NSString *installOnlyTitle;
 
 @end

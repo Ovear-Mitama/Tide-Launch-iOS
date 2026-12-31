@@ -141,8 +141,21 @@ typedef void(^XSTSCallback)(NSString *xsts, NSString *uhs);
 
     AFHTTPSessionManager *manager = AFHTTPSessionManager.manager;
     [manager GET:@"https://profile.xboxlive.com/users/me/profile/settings?settings=PublicGamerpic,Gamertag" parameters:nil headers:headers progress:nil success:^(NSURLSessionDataTask *task, NSDictionary *response) {
-        self.authData[@"profilePicURL"] = [NSString stringWithFormat:@"%@&h=120&w=120", response[@"profileUsers"][0][@"settings"][0][@"value"]];
-        self.authData[@"xboxGamertag"] = response[@"profileUsers"][0][@"settings"][1][@"value"];
+        NSArray *settings = response[@"profileUsers"][0][@"settings"];
+        NSString *gamerpic = nil;
+        NSString *gamertag = nil;
+        for (NSDictionary *setting in settings) {
+            if (![setting isKindOfClass:NSDictionary.class]) continue;
+            if ([setting[@"id"] isEqualToString:@"PublicGamerpic"]) gamerpic = setting[@"value"];
+            if ([setting[@"id"] isEqualToString:@"Gamertag"]) gamertag = setting[@"value"];
+        }
+        if (gamerpic == nil) gamerpic = settings[0][@"value"];
+        if (gamertag == nil) gamertag = settings[1][@"value"];
+        if ([gamerpic isKindOfClass:NSString.class] && gamerpic.length > 0) {
+            self.authData[@"xboxGamerpicURL"] = gamerpic;
+            self.authData[@"profilePicURL"] = [gamerpic containsString:@"?"] ? [gamerpic stringByAppendingString:@"&h=120&w=120"] : [gamerpic stringByAppendingString:@"?h=120&w=120"];
+        }
+        self.authData[@"xboxGamertag"] = gamertag;
         callback(nil, YES);
     } failure:^(NSURLSessionDataTask *task, NSError *error) {
         callback(error, NO);
@@ -185,7 +198,11 @@ typedef void(^XSTSCallback)(NSString *xsts, NSString *uhs);
             [uuid substringWithRange:NSMakeRange(16, 4)],
             [uuid substringWithRange:NSMakeRange(20, 12)]
         ];
-        self.authData[@"profilePicURL"] = [NSString stringWithFormat:@"https://mc-heads.net/head/%@/120", self.authData[@"profileId"]];
+        // Prefer the Xbox gamerpic fetched during login; only fall back to an MC head when Xbox did not supply one.
+        NSString *xboxPic = self.authData[@"profilePicURL"];
+        if (!([xboxPic isKindOfClass:NSString.class] && [self.authData[@"xboxGamerpicURL"] isKindOfClass:NSString.class])) {
+            self.authData[@"profilePicURL"] = [NSString stringWithFormat:@"https://mc-heads.net/head/%@/120", self.authData[@"profileId"]];
+        }
         self.authData[@"oldusername"] = self.authData[@"username"];
         self.authData[@"username"] = response[@"name"];
         callback(nil, [self saveChanges]);

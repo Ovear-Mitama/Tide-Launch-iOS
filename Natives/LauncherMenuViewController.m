@@ -128,13 +128,6 @@
           imageName:@"MenuInstallJar" action:^{
         [contentNavigationController performSelector:@selector(enterModInstaller)];
     }]];
-    [options addObject:
-     (id)[LauncherMenuCustomItem
-          title:localize(@"home.row.changelog", nil)
-          imageName:@"doc.text.fill" action:^{
-        openLink(weakSelf, [NSURL URLWithString:@"https://wiki.angelauramc.dev/patchnotes/changelogs/IOS.html"]);
-    }]];
-    
     // TODO: Finish log-uploading service integration
     [options addObject:
      (id)[LauncherMenuCustomItem
@@ -388,8 +381,21 @@
         }
     }
     
+    NSString *accountPicURL = nil;
+    if (indexPath.row == self.accountRowIndex) {
+        NSString *pic = BaseAuthenticator.current.authData[@"profilePicURL"];
+        if ([pic isKindOfClass:NSString.class] && pic.length > 0) {
+            accountPicURL = [pic stringByReplacingOccurrencesOfString:@"\\/" withString:@"/"];
+        }
+    }
+    [cell.imageView cancelImageDownloadTask];
     UIImage *origImage = [UIImage systemImageNamed:item.imageName];
-    if (origImage) {
+    if (accountPicURL != nil) {
+        // Prefer the account's own avatar (Xbox gamerpic or MC head fallback).
+        cell.imageView.layer.magnificationFilter = kCAFilterLinear;
+        cell.imageView.layer.minificationFilter = kCAFilterLinear;
+        [cell.imageView setImageWithURL:[NSURL URLWithString:accountPicURL] placeholderImage:[UIImage imageNamed:@"DefaultAccount"]];
+    } else if (origImage) {
         UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(40, 40)];
         UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext*_Nonnull myContext) {
             CGFloat scaleFactor = 40/origImage.size.height;
@@ -402,6 +408,11 @@
         cell.imageView.image = [UIImage imageNamed:item.imageName];
         cell.imageView.image = [cell.imageView.image _imageWithSize:CGSizeMake(40, 40)];
     }
+    // Keep the accent color in sync with the selected row right after reloadData;
+    // relying on the table's selection state alone only tints the row on the next tap.
+    BOOL isCurrentRow = (indexPath.row == self.lastSelectedIndex);
+    cell.textLabel.textColor = isCurrentRow ? LauncherTheme.accentColor : UIColor.labelColor;
+    cell.imageView.tintColor = isCurrentRow ? LauncherTheme.accentColor : UIColor.secondaryLabelColor;
     return cell;
 }
 

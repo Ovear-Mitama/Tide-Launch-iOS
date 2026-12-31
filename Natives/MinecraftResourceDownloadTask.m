@@ -3,6 +3,8 @@
 #import <objc/runtime.h>
 
 #import "installer/modpack/ModpackAPI.h"
+#import "installer/modpack/ModrinthAPI.h"
+#import "UnzipKit.h"
 #import "AFNetworking.h"
 #import "LauncherNavigationController.h"
 #import "LauncherPreferences.h"
@@ -350,6 +352,43 @@ static const NSInteger PLDownloadMaxRetry = 3;
         [api downloader:self submitDownloadTasksFromPackage:packagePath toPath:path];
     }];
     [task resume];
+}
+
+// Installs a modpack from a local archive (e.g. a .mrpack picked from Files).
+- (void)downloadModpackFromPackage:(NSString *)packagePath {
+    [self prepareForDownload];
+    NSError *error = nil;
+    UZKArchive *archive = [[UZKArchive alloc] initWithPath:packagePath error:&error];
+    NSData *indexData = error ? nil : [archive extractDataFromFile:@"modrinth.index.json" error:&error];
+    if (error || indexData == nil) {
+        [self finishDownloadWithErrorString:[NSString stringWithFormat:@"Failed to open modpack package: %@", error.localizedDescription ?: @"modrinth.index.json not found"]];
+        return;
+    }
+    NSDictionary *indexDict = [NSJSONSerialization JSONObjectWithData:indexData options:kNilOptions error:&error];
+    if (![indexDict isKindOfClass:NSDictionary.class]) {
+        [self finishDownloadWithErrorString:@"Failed to parse modrinth.index.json"];
+        return;
+    }
+    NSString *name = indexDict[@"name"];
+    if (![name isKindOfClass:NSString.class] || name.length == 0) name = @"modpack";
+    name = [[name lowercaseString] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    name = [name stringByReplacingOccurrencesOfString:@" " withString:@"_"];
+    name = [[name componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/\\?%*|\"<>:"]] componentsJoinedByString:@"_"];
+    if (name.length == 0) name = @"modpack";
+
+    // Work on a copy in a .mrpack-named temp path: the installer removes the package when done.
+    NSString *tmpPath = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"import_%@.mrpack", name]];
+    [NSFileManager.defaultManager removeItemAtPath:tmpPath error:nil];
+    [NSFileManager.defaultManager copyItemAtPath:packagePath toPath:tmpPath error:&error];
+    if (error) {
+        [self finishDownloadWithErrorString:error.localizedDescription];
+        return;
+    }
+    NSString *destPath = [NSString stringWithFormat:@"%s/custom_gamedir/%@", getenv("GAME_DIR"), name];
+    ModrinthAPI *api = [ModrinthAPI new];
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        [api downloader:self submitDownloadTasksFromPackage:tmpPath toPath:destPath];
+    });
 }
 
 // Downloads a single file (e.g. a Modrinth mod / resource pack / shader) into a

@@ -16,6 +16,7 @@
 @property(nonatomic) UISegmentedControl *typeSegment;
 @property(nonatomic) NSArray<NSString *> *projectTypes;
 @property(nonatomic) NSInteger typeIndex;
+@property(nonatomic, copy) NSString *initialProjectType;
 @end
 
 @implementation ModrinthBrowseViewController
@@ -26,14 +27,25 @@
     return self;
 }
 
+- (id)initWithProjectType:(NSString *)projectType {
+    self = [super initWithStyle:UITableViewStylePlain];
+    if (self) {
+        self.initialProjectType = projectType;
+        NSString *key = [@"download.modrinth.type." stringByAppendingString:projectType ?: @"mod"];
+        self.title = localize(key, nil);
+    }
+    return self;
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.modrinth = [ModrinthAPI new];
     self.list = [NSMutableArray new];
     self.projectTypes = @[@"mod", @"modpack", @"resourcepack", @"shader"];
-    self.typeIndex = 0;
+    NSInteger initialIndex = self.initialProjectType ? [self.projectTypes indexOfObject:self.initialProjectType] : 0;
+    self.typeIndex = (initialIndex == NSNotFound) ? 0 : initialIndex;
     self.filters = @{
-        @"projectType": self.projectTypes[0],
+        @"projectType": self.projectTypes[self.typeIndex],
         @"name": @" "
     }.mutableCopy;
 
@@ -51,7 +63,7 @@
         localize(@"download.modrinth.type.resourcepack", nil),
         localize(@"download.modrinth.type.shader", nil)
     ]];
-    self.typeSegment.selectedSegmentIndex = 0;
+    self.typeSegment.selectedSegmentIndex = self.typeIndex;
     [self.typeSegment addTarget:self action:@selector(typeChanged:) forControlEvents:UIControlEventValueChanged];
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 48)];
     header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
