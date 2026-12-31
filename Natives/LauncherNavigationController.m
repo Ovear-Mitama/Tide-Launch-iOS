@@ -298,6 +298,10 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         return;
     }
 
+    // A real launch must never be treated as an install-only (download center) task
+    self.installOnly = NO;
+    self.installOnlySuccessMessage = nil;
+    self.installCompletion = nil;
     [self setInteractionEnabled:NO forDownloading:YES];
 
     NSString *versionId = PLProfiles.current.profiles[self.versionTextField.text][@"lastVersionId"];
@@ -394,7 +398,13 @@ static void *ProgressObserverContext = &ProgressObserverContext;
             [self reloadProfileList];
             NSString *message = self.installOnlySuccessMessage ?: localize(@"download.install.success", nil);
             self.installOnlySuccessMessage = nil;
-            showDialog(localize(@"download.install.success.title", nil), message);
+            void (^completion)(void) = self.installCompletion;
+            self.installCompletion = nil;
+            if (completion) {
+                completion();
+            } else {
+                showDialog(localize(@"download.install.success.title", nil), message);
+            }
         } else if (self.task.metadata) {
             __block NSDictionary *metadata = self.task.metadata;
             [self invokeAfterJITEnabled:^{
@@ -453,6 +463,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
             dispatch_async(dispatch_get_main_queue(), ^{
                 weakSelf.installOnly = NO;
                 weakSelf.installOnlySuccessMessage = nil;
+                weakSelf.installCompletion = nil;
                 [weakSelf setInteractionEnabled:YES forDownloading:YES];
                 weakSelf.task = nil;
                 weakSelf.progressVC = nil;
@@ -479,7 +490,8 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     if (![filename length]) return;
     self.installOnly = YES;
     self.installOnlySuccessMessage = [NSString stringWithFormat:localize(@"download.install.file.success", nil), filename];
-    NSString *destDir = [NSString stringWithFormat:@"%s/%@", getenv("GAME_DIR"), folder];
+    // Install into the active instance's game directory so isolated versions keep their own mods
+    NSString *destDir = [[PLProfiles resolvedGameDirForCurrentProfile] stringByAppendingPathComponent:folder];
     [NSFileManager.defaultManager createDirectoryAtPath:destDir withIntermediateDirectories:YES attributes:nil error:nil];
     NSString *destPath = [destDir stringByAppendingPathComponent:filename];
     NSString *url = file[@"url"];
@@ -493,6 +505,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
             dispatch_async(dispatch_get_main_queue(), ^{
                 weakSelf.installOnly = NO;
                 weakSelf.installOnlySuccessMessage = nil;
+                weakSelf.installCompletion = nil;
                 [weakSelf setInteractionEnabled:YES forDownloading:YES];
                 weakSelf.task = nil;
                 weakSelf.progressVC = nil;

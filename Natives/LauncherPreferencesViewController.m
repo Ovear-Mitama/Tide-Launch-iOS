@@ -107,6 +107,24 @@
               @"type": self.typeSwitch,
               @"enableCondition": whenNotInGame
             },
+            @{@"key": @"version_isolation",
+              @"hasDetail": @YES,
+              @"icon": @"square.stack.3d.down.right",
+              @"type": self.typeSwitch,
+              @"enableCondition": whenNotInGame
+            },
+            @{@"key": @"show_launch_log",
+              @"hasDetail": @YES,
+              @"icon": @"doc.text.magnifyingglass",
+              @"type": self.typeSwitch,
+              @"enableCondition": whenNotInGame
+            },
+            @{@"key": @"floating_ball",
+              @"hasDetail": @YES,
+              @"icon": @"circle.circle",
+              @"type": self.typeSwitch,
+              @"enableCondition": whenNotInGame
+            },
             @{@"key": @"reset_warnings",
               @"icon": @"exclamationmark.triangle",
               @"type": self.typeButton,

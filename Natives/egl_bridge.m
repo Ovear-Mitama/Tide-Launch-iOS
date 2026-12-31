@@ -95,6 +95,14 @@ void pojavSetWindowHint(int hint, int value) {
 
 void pojavSwapBuffers() {
     br_swap_buffers();
+    // Hide the launch log overlay once the game has rendered a few frames
+    static int frameCount = 0;
+    if (frameCount < 8) {
+        frameCount++;
+        if (frameCount == 8) {
+            [PLLogOutputView onGameFrameRendered];
+        }
+    }
 }
 
 void pojavMakeCurrent(basic_render_window_t* window) {

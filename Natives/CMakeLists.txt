@@ -138,6 +138,8 @@ add_executable(AngelAuraAmethyst
 
   AccountListViewController.m
   AppDelegate.m
+  AutoLoaderInstallViewController.m
+  CrashReport.m
   CustomControlsViewController.m
   CustomControlsViewController+UndoManager.m
   DownloadCenterViewController.m
@@ -162,6 +164,7 @@ add_executable(AngelAuraAmethyst
   MinecraftResourceDownloadTask.m
   MinecraftResourceUtils.m
   ModrinthBrowseViewController.m
+  ModManageViewController.m
   PickTextField.m
   PLLogOutputView.m
   PLPickerView.m
@@ -172,6 +175,7 @@ add_executable(AngelAuraAmethyst
   SceneExternalDelegate.m
   SurfaceViewController.m
   SurfaceViewController+ExternalDisplay.m
+  SurfaceViewController+FloatBall.m
   SurfaceViewController+LogView.m
   SurfaceViewController+Navigation.m
   TrackedTextField.m

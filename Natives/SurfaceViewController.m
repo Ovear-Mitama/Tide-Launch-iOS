@@ -257,6 +257,10 @@ static GameSurfaceView* pojavWindow;
     [self.rootView addSubview:self.inputTextField];
 
     [self performSelector:@selector(initCategory_LogView)];
+    if (getPrefBool(@"general.show_launch_log")) {
+        [PLLogOutputView showLaunchLog];
+    }
+    [self setupFloatingBall];
 
     // [self setPreferredFramesPerSecond:1000];
     [self updateJetsamControl];

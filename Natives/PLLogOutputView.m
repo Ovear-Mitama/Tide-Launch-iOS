@@ -1,4 +1,5 @@
 #import "PLLogOutputView.h"
+#import "CrashReport.h"
 #import "SurfaceViewController.h"
 #import "utils.h"
 
@@ -9,6 +10,7 @@
 
 @implementation PLLogOutputView
 static BOOL fatalErrorOccurred;
+static BOOL launchLogActive;
 static NSMutableArray* logLines;
 static PLLogOutputView* current;
 
@@ -49,10 +51,42 @@ static PLLogOutputView* current;
     [self addSubview:self.navigationBar];
 
     canAppendToLog = YES;
-    [self actionStartStopLogOutput];
+    [self updateLogToggleButton];
 
     current = self;
     return self;
+}
+
+- (void)updateLogToggleButton {
+    UINavigationItem* item = self.navigationBar.items[0];
+    item.leftBarButtonItem =
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:
+            canAppendToLog ? UIBarButtonSystemItemPause : UIBarButtonSystemItemPlay
+        target:self action:@selector(actionStartStopLogOutput)];
+}
+
+// Show the live log overlay while the game is starting up.
++ (void)showLaunchLog {
+    dispatch_async(dispatch_get_main_queue(), ^(void){
+        if (!current) return;
+        launchLogActive = YES;
+        canAppendToLog = YES;
+        [current updateLogToggleButton];
+        if (current.navController.view.hidden) {
+            [current actionToggleLogOutput];
+        }
+    });
+}
+
+// The game has rendered its first frames: get the log overlay out of the way.
++ (void)onGameFrameRendered {
+    dispatch_async(dispatch_get_main_queue(), ^(void){
+        if (!launchLogActive) return;
+        launchLogActive = NO;
+        if (current && !current.navController.view.hidden && !fatalErrorOccurred) {
+            [current actionToggleLogOutput];
+        }
+    });
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
@@ -104,21 +138,13 @@ static PLLogOutputView* current;
 }
 
 - (void)actionShareLatestlog {
-    NSString *latestlogPath = [NSString stringWithFormat:@"file://%s/latestlog.txt", getenv("AME_HOME")];
-    UIActivityViewController *activityVC = [[UIActivityViewController alloc] initWithActivityItems:@[@"latestlog.txt",
-        [NSURL URLWithString:latestlogPath]] applicationActivities:nil];
-    activityVC.popoverPresentationController.sourceView = self.navigationBar;
-        activityVC.popoverPresentationController.sourceRect = self.navigationBar.bounds;
-    [currentVC() presentViewController:activityVC animated:YES completion:nil];
+    // Share the analysed crash report together with latestlog.txt
+    [CrashReport exportLastReport];
 }
 
 - (void)actionStartStopLogOutput {
     canAppendToLog = !canAppendToLog;
-    UINavigationItem* item = self.navigationBar.items[0];
-    item.leftBarButtonItem =
-        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:
-            canAppendToLog ? UIBarButtonSystemItemPause : UIBarButtonSystemItemPlay
-        target:self action:@selector(actionStartStopLogOutput)];
+    [self updateLogToggleButton];
 }
 
 - (void)actionToggleLogOutput {
@@ -172,6 +198,9 @@ static PLLogOutputView* current;
 + (BOOL)handleExitCode:(int)code {
     if (!current) return NO;
     dispatch_async(dispatch_get_main_queue(), ^(void){
+        launchLogActive = NO;
+        canAppendToLog = NO;
+        fatalErrorOccurred = YES;
         if (current.navController.view.hidden) {
             [current actionToggleLogOutput];
         }
@@ -186,11 +215,6 @@ static PLLogOutputView* current;
         navigationBar.items[0].rightBarButtonItems = nil;
         navigationBar.items[0].rightBarButtonItem = exitItem;
 
-        if (canAppendToLog) {
-            canAppendToLog = NO;
-            fatalErrorOccurred = YES;
-            return;
-        }
         [current actionClearLogOutput];
         [self _appendToLog:@"... (latestlog.txt)"];
         NSString *latestlogPath = [NSString stringWithFormat:@"%s/latestlog.txt", getenv("AME_HOME")];
@@ -199,12 +223,15 @@ static PLLogOutputView* current;
         NSArray *lines = [linesStr componentsSeparatedByCharactersInSet:
             NSCharacterSet.newlineCharacterSet];
 
-        // Print last 100 lines from latestlog.txt
-        for (int i = (lines.count > 100) ? lines.count - 100 : 0; i < lines.count; i++) {
+        // Print last 200 lines from latestlog.txt
+        for (int i = (lines.count > 200) ? lines.count - 200 : 0; i < lines.count; i++) {
             [self _appendToLog:lines[i]];
         }
 
-        fatalErrorOccurred = YES;
+        // Analyse the crash and offer an exportable error report
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [CrashReport presentCrashReportWithExitCode:code];
+        });
     });
     return YES;
 }

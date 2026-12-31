@@ -60,6 +60,31 @@ static PLProfiles* current;
     return [self profile:self.current.selectedProfile resolveKey:key];
 }
 
++ (NSString *)resolvedGameDirForProfile:(NSDictionary *)profile {
+    NSString *profileDir = profile[@"gameDir"];
+    if (profileDir.length == 0) {
+        profileDir = @".";
+    }
+    NSString *instanceRoot = [NSString stringWithFormat:@"%s/instances/%@",
+        getenv("AME_HOME"), getPrefObject(@"general.game_directory")];
+    NSString *gameDir;
+    if (getPrefBool(@"general.version_isolation") && [profileDir isEqualToString:@"."]) {
+        // Version isolation: saves, mods, configs and options live per version
+        NSString *versionId = profile[@"lastVersionId"];
+        if (versionId.length == 0) {
+            versionId = @"default";
+        }
+        gameDir = [NSString stringWithFormat:@"%@/versions/%@", instanceRoot, versionId];
+    } else {
+        gameDir = [instanceRoot stringByAppendingPathComponent:profileDir];
+    }
+    return gameDir.stringByStandardizingPath;
+}
+
++ (NSString *)resolvedGameDirForCurrentProfile {
+    return [self resolvedGameDirForProfile:self.current.selectedProfile];
+}
+
 - (id)initWithCurrentInstance {
     self = [super init];
     self.profilePath = [@(getenv("GAME_DIR")) stringByAppendingPathComponent:@"launcher_profiles.json"];

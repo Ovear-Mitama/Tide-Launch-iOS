@@ -2,6 +2,8 @@
 #import "GameVersionDownloadViewController.h"
 #import "ModrinthBrowseViewController.h"
 #import "VersionManageViewController.h"
+#import "ModManageViewController.h"
+#import "AutoLoaderInstallViewController.h"
 #import "LauncherMenuViewController.h"
 #import "LauncherTheme.h"
 #import "utils.h"
@@ -37,6 +39,14 @@
           @"title": localize(@"download.center.manage", nil),
           @"detail": localize(@"download.center.manage.detail", nil),
           @"vc": [VersionManageViewController class]},
+        @{@"icon": @"puzzlepiece.extension",
+          @"title": localize(@"download.center.mods", nil),
+          @"detail": localize(@"download.center.mods.detail", nil),
+          @"vc": [ModManageViewController class]},
+        @{@"icon": @"gearshape.2",
+          @"title": localize(@"download.center.autoloader", nil),
+          @"detail": localize(@"download.center.autoloader.detail", nil),
+          @"vc": [AutoLoaderInstallViewController class]},
     ];
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 64;

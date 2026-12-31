@@ -37,6 +37,9 @@ CGPoint lastVirtualMousePoint;
 @property(nonatomic) UITableView *menuView;
 @property(nonatomic) UIScreenEdgePanGestureRecognizer* edgeGesture;
 
+// Floating ball category
+@property(nonatomic) UIButton *floatingBallView;
+
 @end
 
 @interface SurfaceViewController(ExternalDisplay)
@@ -54,5 +57,15 @@ CGPoint lastVirtualMousePoint;
 - (void)actionOpenNavigationMenu;
 - (void)didSelectMenuItem:(int)item;
 - (void)viewWillTransitionToSize_Navigation:(CGRect)frame;
+- (void)actionOpenCustomControls;
+- (void)actionOpenPreferences;
+- (void)actionForceClose;
+
+@end
+
+@interface SurfaceViewController(FloatBall)
+
+- (void)setupFloatingBall;
+- (void)showQuickSettings;
 
 @end

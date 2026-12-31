@@ -78,7 +78,10 @@
         NSDictionary *general = @{
             @"game_directory": @"default",
             @"hidden_sidebar": @(realUIIdiom == UIUserInterfaceIdiomPhone),
-            @"appicon": @"AppIcon-Light"
+            @"appicon": @"AppIcon-Light",
+            @"version_isolation": @YES,
+            @"show_launch_log": @YES,
+            @"floating_ball": @YES
         };
         [defaults[@"general"] addEntriesFromDictionary:general];
 
