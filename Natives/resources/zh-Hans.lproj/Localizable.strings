@@ -551,3 +551,6 @@
 "download.list.recent" = "最近安装";
 "download.list.footer" = "下载完成后会记录在这里。";
 "download.import.success" = "整合包导入成功，可在首页选择对应实例。";
+
+"download.list.active" = "正在下载";
+"download.modpack.success" = "整合包下载完成，可在首页选择对应实例。";

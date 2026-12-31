@@ -42,6 +42,9 @@
 @end
 
 @implementation LauncherMenuCell
+{
+    UIView *_activeHighlightView;
+}
 
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
     self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
@@ -55,43 +58,47 @@
         highlight.layer.cornerRadius = 10;
         highlight.layer.cornerCurve = kCACornerCurveContinuous;
         highlight.translatesAutoresizingMaskIntoConstraints = NO;
+        highlight.userInteractionEnabled = NO;
 
-        UIView *container = [[UIView alloc] init];
-        container.backgroundColor = UIColor.clearColor;
-        [container addSubview:highlight];
+        [self.contentView insertSubview:highlight atIndex:0];
         [NSLayoutConstraint activateConstraints:@[
-            [highlight.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:8],
-            [highlight.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-8],
-            [highlight.topAnchor constraintEqualToAnchor:container.topAnchor constant:2],
-            [highlight.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-2],
+            [highlight.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:8],
+            [highlight.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-8],
+            [highlight.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:2],
+            [highlight.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-2],
         ]];
-        self.selectedBackgroundView = container;
-        self.multipleSelectionBackgroundView = container;
+        _activeHighlightView = highlight;
+        [self applyActiveRowAppearance];
     }
     return self;
 }
 
-- (void)applySelectionColors:(BOOL)selected {
-    self.textLabel.textColor = selected ? LauncherTheme.accentColor : UIColor.labelColor;
-    self.imageView.tintColor = selected ? LauncherTheme.accentColor : UIColor.secondaryLabelColor;
+- (void)applyActiveRowAppearance {
+    _activeHighlightView.hidden = !_activeRow;
+    self.textLabel.textColor = _activeRow ? LauncherTheme.accentColor : UIColor.labelColor;
+    self.imageView.tintColor = _activeRow ? LauncherTheme.accentColor : UIColor.secondaryLabelColor;
 }
 
+- (void)setActiveRow:(BOOL)activeRow {
+    _activeRow = activeRow;
+    [self applyActiveRowAppearance];
+}
+
+// The sidebar controller drives the appearance via `activeRow`; UIKit's own
+// selection/highlight bookkeeping (which runs asynchronously around taps and
+// reloads) must not overwrite the accent colors.
 - (void)setSelected:(BOOL)selected animated:(BOOL)animated {
     [super setSelected:selected animated:animated];
-    [self applySelectionColors:selected];
 }
 
 - (void)setHighlighted:(BOOL)highlighted animated:(BOOL)animated {
     [super setHighlighted:highlighted animated:animated];
-    // Keep the accent colors stable while the row is being pressed
-    if (self.isSelected) {
-        [self applySelectionColors:YES];
-    }
 }
 
 - (void)prepareForReuse {
     [super prepareForReuse];
-    [self applySelectionColors:self.isSelected];
+    _activeRow = NO;
+    [self applyActiveRowAppearance];
 }
 
 @end

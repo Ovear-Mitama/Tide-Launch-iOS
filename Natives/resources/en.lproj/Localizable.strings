@@ -545,3 +545,6 @@
 "download.list.recent" = "Recently installed";
 "download.list.footer" = "Items appear here after they finish installing.";
 "download.import.success" = "Modpack imported successfully. Select its profile on the home page.";
+
+"download.list.active" = "Downloading";
+"download.modpack.success" = "Modpack downloaded successfully. Select its profile on the home page.";

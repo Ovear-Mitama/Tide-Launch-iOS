@@ -103,8 +103,13 @@
         return;
     }
 
-    downloader.progress.totalUnitCount = [indexDict[@"files"] count];
+    // Collect tasks first: every file registers its size on the aggregate
+    // (byte based) progress; the placeholder byte is dropped at the end.
+    NSMutableArray<NSURLSessionDownloadTask *> *tasks = [NSMutableArray new];
     for (NSDictionary *indexFile in indexDict[@"files"]) {
+        if (downloader.progress.cancelled) {
+            return;
+        }
 /*
         if ([indexFile[@"downloads"] count] > 1) {
             [downloader finishDownloadWithErrorString:[NSString stringWithFormat:@"Unhandled multiple files download %@", indexFile[@"downloads"]]];
@@ -112,18 +117,17 @@
         }
 */
         NSString *url = [indexFile[@"downloads"] firstObject];
-        NSString *sha = indexFile[@"hashes"][@"sha1"];
+        id shaValue = indexFile[@"hashes"][@"sha1"];
+        NSString *sha = [shaValue isKindOfClass:NSString.class] ? shaValue : nil;
         NSString *path = [destPath stringByAppendingPathComponent:indexFile[@"path"]];
         NSUInteger size = [indexFile[@"fileSize"] unsignedLongLongValue];
         NSURLSessionDownloadTask *task = [downloader createDownloadTask:url size:size sha:sha altName:nil toPath:path];
         if (task) {
             [downloader.fileList addObject:indexFile[@"path"]];
-            [task resume];
-        } else if (!downloader.progress.cancelled) {
-            downloader.progress.completedUnitCount++;
-        } else {
-            return; // cancelled
+            [tasks addObject:task];
         }
+        // A nil task means the file is already present with a matching SHA1;
+        // it is not part of the remaining work, so nothing is counted for it.
     }
 
     [ModpackUtils archive:archive extractDirectory:@"overrides" toPath:destPath error:&error];
@@ -146,7 +150,9 @@
     if (depInfo[@"json"]) {
         NSString *jsonPath = [NSString stringWithFormat:@"%1$s/versions/%2$@/%2$@.json", getenv("GAME_DIR"), depInfo[@"id"]];
         NSURLSessionDownloadTask *task = [downloader createDownloadTask:depInfo[@"json"] size:0 sha:nil altName:nil toPath:jsonPath];
-        [task resume];
+        if (task) {
+            [tasks addObject:task];
+        }
     }
     // TODO: automation for Forge
 
@@ -161,6 +167,13 @@
             base64EncodedStringWithOptions:0]]
     }.mutableCopy;
     PLProfiles.current.selectedProfileName = indexDict[@"name"];
+
+    // Every file has registered its byte count now: drop the placeholder byte
+    // pushed by prepareForDownload and let the downloads run.
+    [downloader finishPreparingDownload];
+    for (NSURLSessionDownloadTask *task in tasks) {
+        [task resume];
+    }
 }
 
 @end

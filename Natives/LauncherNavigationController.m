@@ -322,9 +322,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         __weak LauncherNavigationController *weakSelf = self;
         self.task.handleError = ^{
             dispatch_async(dispatch_get_main_queue(), ^{
-                [weakSelf setInteractionEnabled:YES forDownloading:YES];
-                weakSelf.task = nil;
-                weakSelf.progressVC = nil;
+                [weakSelf cleanupAfterDownload];
             });
         };
         [self.task downloadVersion:object];
@@ -363,6 +361,26 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         }
         [self launchMinecraft:sender];
     }
+}
+
+// Restores the launcher after a download failed or was cancelled. Must run on
+// the main thread.
+- (void)cleanupAfterDownload {
+    if (self.progressVC) {
+        if (self.progressVC.presentingViewController) {
+            [self.progressVC dismissViewControllerAnimated:NO completion:nil];
+        }
+        self.progressVC = nil;
+    }
+    self.progressViewMain.observedProgress = nil;
+    self.progressText.text = nil;
+    self.installOnly = NO;
+    self.installOnlySuccessMessage = nil;
+    self.installOnlyVersionId = nil;
+    self.installOnlyTitle = nil;
+    self.installCompletion = nil;
+    self.task = nil;
+    [self setInteractionEnabled:YES forDownloading:YES];
 }
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
@@ -433,19 +451,23 @@ static void *ProgressObserverContext = &ProgressObserverContext;
     if (![notification.name isEqualToString:@"InstallModpack"]) {
         return;
     }
+    if (self.task) return; // a download is already in progress
+    NSDictionary *userInfo = notification.userInfo;
+    NSDictionary *detail = userInfo[@"detail"];
+    self.installOnly = YES;
+    self.installOnlyVersionId = nil;
+    self.installOnlyTitle = [detail[@"title"] isKindOfClass:NSString.class] ? detail[@"title"] : @"Modpack";
+    self.installOnlySuccessMessage = localize(@"download.modpack.success", nil);
     [self setInteractionEnabled:NO forDownloading:YES];
     self.task = [MinecraftResourceDownloadTask new];
-    NSDictionary *userInfo = notification.userInfo;
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         __weak LauncherNavigationController *weakSelf = self;
         self.task.handleError = ^{
             dispatch_async(dispatch_get_main_queue(), ^{
-                [weakSelf setInteractionEnabled:YES forDownloading:YES];
-                weakSelf.task = nil;
-                weakSelf.progressVC = nil;
+                [weakSelf cleanupAfterDownload];
             });
         };
-        [self.task downloadModpackFromAPI:notification.object detail:userInfo[@"detail"] atIndex:[userInfo[@"index"] unsignedLongValue]];
+        [self.task downloadModpackFromAPI:notification.object detail:detail atIndex:[userInfo[@"index"] unsignedLongValue]];
         dispatch_async(dispatch_get_main_queue(), ^{
             self.progressViewMain.observedProgress = self.task.progress;
             [self.task.progress addObserver:self
@@ -470,13 +492,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         __weak LauncherNavigationController *weakSelf = self;
         self.task.handleError = ^{
             dispatch_async(dispatch_get_main_queue(), ^{
-                weakSelf.installOnly = NO;
-                weakSelf.installOnlySuccessMessage = nil;
-                weakSelf.installOnlyVersionId = nil;
-                weakSelf.installCompletion = nil;
-                [weakSelf setInteractionEnabled:YES forDownloading:YES];
-                weakSelf.task = nil;
-                weakSelf.progressVC = nil;
+                [weakSelf cleanupAfterDownload];
             });
         };
         [self.task downloadVersion:version];
@@ -510,13 +526,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         __weak LauncherNavigationController *weakSelf = self;
         self.task.handleError = ^{
             dispatch_async(dispatch_get_main_queue(), ^{
-                weakSelf.installOnly = NO;
-                weakSelf.installOnlySuccessMessage = nil;
-                weakSelf.installOnlyVersionId = nil;
-                weakSelf.installCompletion = nil;
-                [weakSelf setInteractionEnabled:YES forDownloading:YES];
-                weakSelf.task = nil;
-                weakSelf.progressVC = nil;
+                [weakSelf cleanupAfterDownload];
             });
         };
         [self.task downloadSingleFile:url size:size sha:sha name:filename toPath:destPath];
@@ -544,13 +554,7 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         __weak LauncherNavigationController *weakSelf = self;
         self.task.handleError = ^{
             dispatch_async(dispatch_get_main_queue(), ^{
-                weakSelf.installOnly = NO;
-                weakSelf.installOnlySuccessMessage = nil;
-                weakSelf.installOnlyVersionId = nil;
-                weakSelf.installCompletion = nil;
-                [weakSelf setInteractionEnabled:YES forDownloading:YES];
-                weakSelf.task = nil;
-                weakSelf.progressVC = nil;
+                [weakSelf cleanupAfterDownload];
             });
         };
         [self.task downloadModpackFromPackage:packagePath];

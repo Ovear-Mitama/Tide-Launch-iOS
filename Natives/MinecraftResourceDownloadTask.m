@@ -18,14 +18,21 @@ static void *PLDownloadBytesContext = &PLDownloadBytesContext;
 // Number of times a failed file download is retried before giving up.
 static const NSInteger PLDownloadMaxRetry = 3;
 
+NSNotificationName const PLDownloadTaskDidChangeNotification = @"PLDownloadTaskDidChangeNotification";
+// Weak reference to the download currently driven by the launcher, exposed to
+// the download list so it can show live progress and a cancel button.
+static __weak MinecraftResourceDownloadTask *PLActiveDownloadTask = nil;
+
 @interface MinecraftResourceDownloadTask ()
 @property AFURLSessionManager* manager;
+@property(nonatomic) BOOL terminated;
 @end
 
 @implementation MinecraftResourceDownloadTask
 
 - (instancetype)init {
     self = [super init];
+    PLActiveDownloadTask = self;
     // TODO: implement background download
     NSURLSessionConfiguration *configuration = [NSURLSessionConfiguration defaultSessionConfiguration];
     configuration.timeoutIntervalForRequest = 86400;
@@ -39,6 +46,10 @@ static const NSInteger PLDownloadMaxRetry = 3;
     self.fileList = [NSMutableArray new];
     self.progressList = [NSMutableArray new];
     return self;
+}
+
++ (instancetype)activeDownloadTask {
+    return PLActiveDownloadTask;
 }
 
 // Add file to the queue
@@ -313,21 +324,17 @@ static const NSInteger PLDownloadMaxRetry = 3;
 
 - (void)downloadVersion:(NSDictionary *)version {
     [self prepareForDownload];
+    NSString *versionId = version[@"id"];
+    if ([versionId isKindOfClass:NSString.class] && versionId.length && self.displayName.length == 0) {
+        self.displayName = versionId;
+    }
     [self downloadVersionMetadata:version success:^{
         [self downloadAssetMetadataWithSuccess:^{
             NSArray *libTasks = [self downloadClientLibraries];
             NSArray *assetTasks = [self downloadClientAssets];
-            // Drop the 1 byte we set initially
-            self.progress.totalUnitCount--;
-            self.textProgress.totalUnitCount--;
-            if (self.progress.totalUnitCount == 0) {
-                // We have nothing to download, invoke completion observer
-                self.progress.totalUnitCount = 1;
-                self.progress.completedUnitCount = 1;
-                self.textProgress.totalUnitCount = 1;
-                self.textProgress.completedUnitCount = 1;
-                return;
-            }
+            // Drop the 1 byte we set initially (and finish right away if empty)
+            [self finishPreparingDownload];
+            if (self.progress.finished) return;
             [libTasks makeObjectsPerformSelector:@selector(resume)];
             [assetTasks makeObjectsPerformSelector:@selector(resume)];
             [self.metadata removeObjectForKey:@"assetIndexObj"];
@@ -342,9 +349,12 @@ static const NSInteger PLDownloadMaxRetry = 3;
 
     NSString *url = modDetail[@"versionUrls"][selectedVersion];
     NSUInteger size = [modDetail[@"versionSizes"][selectedVersion] unsignedLongLongValue];
-    NSString *sha = modDetail[@"versionHashes"][selectedVersion];
+    id shaValue = modDetail[@"versionHashes"][selectedVersion];
+    NSString *sha = [shaValue isKindOfClass:NSString.class] ? shaValue : nil;
     NSString *name = [[modDetail[@"title"] lowercaseString] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
     name = [name stringByReplacingOccurrencesOfString:@" " withString:@"_"];
+    if (name.length == 0) name = @"modpack";
+    self.displayName = [modDetail[@"title"] isKindOfClass:NSString.class] ? modDetail[@"title"] : name;
     NSString *packagePath = [NSTemporaryDirectory() stringByAppendingFormat:@"/%@.zip", name];
 
     NSURLSessionDownloadTask *task = [self createDownloadTask:url size:size sha:sha altName:nil toPath:packagePath success:^{
@@ -357,6 +367,7 @@ static const NSInteger PLDownloadMaxRetry = 3;
 // Installs a modpack from a local archive (e.g. a .mrpack picked from Files).
 - (void)downloadModpackFromPackage:(NSString *)packagePath {
     [self prepareForDownload];
+    self.displayName = packagePath.lastPathComponent;
     NSError *error = nil;
     UZKArchive *archive = [[UZKArchive alloc] initWithPath:packagePath error:&error];
     NSData *indexData = error ? nil : [archive extractDataFromFile:@"modrinth.index.json" error:&error];
@@ -375,6 +386,7 @@ static const NSInteger PLDownloadMaxRetry = 3;
     name = [name stringByReplacingOccurrencesOfString:@" " withString:@"_"];
     name = [[name componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/\\?%*|\"<>:"]] componentsJoinedByString:@"_"];
     if (name.length == 0) name = @"modpack";
+    self.displayName = name;
 
     // Work on a copy in a .mrpack-named temp path: the installer removes the package when done.
     NSString *tmpPath = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"import_%@.mrpack", name]];
@@ -395,22 +407,41 @@ static const NSInteger PLDownloadMaxRetry = 3;
 // target path, with its own aggregate progress. Used by the download center.
 - (void)downloadSingleFile:(NSString *)url size:(NSUInteger)size sha:(NSString *)sha name:(NSString *)name toPath:(NSString *)path {
     [self prepareForDownload];
+    self.displayName = name;
     NSURLSessionDownloadTask *task = [self createDownloadTask:url size:size sha:sha altName:name toPath:path success:nil];
     // Drop the 1 byte pushed by prepareForDownload.
-    self.progress.totalUnitCount--;
-    self.textProgress.totalUnitCount--;
-    if (self.progress.totalUnitCount <= 0) {
-        // Nothing to download (file already present): mark finished.
-        self.progress.totalUnitCount = 1;
-        self.progress.completedUnitCount = 1;
-        self.textProgress.totalUnitCount = 1;
-        self.textProgress.completedUnitCount = 1;
-        return;
-    }
+    [self finishPreparingDownload];
+    if (self.progress.finished) return; // Nothing to download (file already present)
     [task resume];
 }
 
 #pragma mark - Utilities
+
+- (void)finishPreparingDownload {
+    if (self.progress.totalUnitCount <= 0) return;
+    self.progress.totalUnitCount--;
+    self.textProgress.totalUnitCount = self.progress.totalUnitCount;
+    if (self.progress.totalUnitCount == 0) {
+        // We have nothing to download, invoke completion observer
+        self.progress.totalUnitCount = 1;
+        self.progress.completedUnitCount = 1;
+        self.textProgress.totalUnitCount = 1;
+        self.textProgress.completedUnitCount = 1;
+    }
+}
+
+- (void)cancelDownload {
+    if (self.terminated) return;
+    self.terminated = YES;
+    [self.progress cancel];
+    [self.textProgress cancel];
+    [self.manager invalidateSessionCancelingTasks:YES resetSession:NO];
+    void (^handler)(void) = [self.handleError copy];
+    if (handler) {
+        dispatch_async(dispatch_get_main_queue(), handler);
+    }
+    [[NSNotificationCenter defaultCenter] postNotificationName:PLDownloadTaskDidChangeNotification object:self];
+}
 
 - (void)prepareForDownload {
     // Create a fake progress which is used to update completedUnitCount properly
@@ -425,13 +456,22 @@ static const NSInteger PLDownloadMaxRetry = 3;
     self.progress.totalUnitCount = 1;
     [self.fileList removeAllObjects];
     [self.progressList removeAllObjects];
+    [[NSNotificationCenter defaultCenter] postNotificationName:PLDownloadTaskDidChangeNotification object:self];
 }
 
 - (void)finishDownloadWithErrorString:(NSString *)error {
+    if (self.terminated) return;
+    self.terminated = YES;
     [self.progress cancel];
     [self.manager invalidateSessionCancelingTasks:YES resetSession:YES];
-    showDialog(localize(@"Error", nil), error);
-    self.handleError();
+    void (^handler)(void) = [self.handleError copy];
+    // Errors can surface on download queues; the dialog and the UI cleanup
+    // must run on the main thread.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        showDialog(localize(@"Error", nil), error);
+        if (handler) handler();
+    });
+    [[NSNotificationCenter defaultCenter] postNotificationName:PLDownloadTaskDidChangeNotification object:self];
 }
 
 - (void)finishDownloadWithError:(NSError *)error file:(NSString *)file {

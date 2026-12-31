@@ -16,8 +16,11 @@ NS_ASSUME_NONNULL_BEGIN
 
 @end
 
-// Sidebar cell with a rounded, inset selection highlight.
+// Sidebar cell with a rounded, inset highlight for the active row.
+// The highlight is driven explicitly through `activeRow` instead of the table's
+// selection state so the accent colors show up on the very first tap.
 @interface LauncherMenuCell : UITableViewCell
+@property (nonatomic, assign, getter=isActiveRow) BOOL activeRow;
 @end
 
 NS_ASSUME_NONNULL_END

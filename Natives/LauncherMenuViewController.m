@@ -408,11 +408,9 @@
         cell.imageView.image = [UIImage imageNamed:item.imageName];
         cell.imageView.image = [cell.imageView.image _imageWithSize:CGSizeMake(40, 40)];
     }
-    // Keep the accent color in sync with the selected row right after reloadData;
-    // relying on the table's selection state alone only tints the row on the next tap.
-    BOOL isCurrentRow = (indexPath.row == self.lastSelectedIndex);
-    cell.textLabel.textColor = isCurrentRow ? LauncherTheme.accentColor : UIColor.labelColor;
-    cell.imageView.tintColor = isCurrentRow ? LauncherTheme.accentColor : UIColor.secondaryLabelColor;
+    // Drive the highlight explicitly so the accent colors are applied on the
+    // very first tap (the table's own selection state lags behind reloadData).
+    cell.activeRow = (indexPath.row == self.lastSelectedIndex);
     return cell;
 }
 
