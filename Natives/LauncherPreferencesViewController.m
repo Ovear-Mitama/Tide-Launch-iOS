@@ -421,6 +421,21 @@
                     return view.value >= NSProcessInfo.processInfo.physicalMemory / 1048576 * 0.37;
                 },
                 @"warnKey": @"mem_warn"
+            },
+            @{@"key": @"gc_mode",
+                @"hasDetail": @YES,
+                @"icon": @"gearshape.2",
+                @"type": self.typePickField,
+                @"enableCondition": whenNotInGame,
+                @"pickKeys": @[@"default", @"zgc", @"shenandoah"],
+                @"pickList": @[
+                    localize(@"preference.title.gc_mode.default", nil),
+                    localize(@"preference.title.gc_mode.zgc", nil),
+                    localize(@"preference.title.gc_mode.shenandoah", nil)
+                ],
+                @"action": ^void(NSString *value) {
+                    [weakSelf.tableView reloadData];
+                }
             }
         ], @[
             // Debug settings - only recommended for developer use

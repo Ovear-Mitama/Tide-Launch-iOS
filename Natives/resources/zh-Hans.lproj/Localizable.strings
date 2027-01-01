@@ -229,11 +229,16 @@
 "preference.detail.java_args" = "当启动 Minecraft 时将参数传递到 Java。小心，如果修改不正确，可能会使游戏崩溃。";
 "preference.placeholder.java_args" = "自定义参数...";
 "preference.title.auto_ram" = "自动设置内存大小";
-"preference.detail.auto_ram" = "启用内存自动调节";
+"preference.detail.auto_ram" = "启用内存自动调节（有内存权限时会自动分配更多内存）";
 "preference.warn.auto_ram" = "在未越狱的设备禁用此选项上可能会导致应用不稳定。请谨慎更改此选项。";
 "preference.title.allocated_memory" = "内存分配 (MB)";
 "preference.detail.allocated_memory" = "控制给 Minecraft 分配多少内存";
 "preference.warn.allocated_memory" = "由于系统的限制,可能会导致游戏不稳定";
+"preference.title.gc_mode" = "垃圾回收器 (GC)";
+"preference.detail.gc_mode" = "默认 G1。堆偏小又容易满时，ZGC / Shenandoah 的并发回收可避免长时间卡顿，但更吃内存，也可能降低吞吐。";
+"preference.title.gc_mode.default" = "G1（默认）";
+"preference.title.gc_mode.zgc" = "ZGC（低暂停，实验）";
+"preference.title.gc_mode.shenandoah" = "Shenandoah（并发，实验）";
 "preference.title.custom_env" = "环境变量";
 "preference.detail.custom_env" = "此选项正在构建中。在此期间创建并编辑 custom_env.txt。";
 

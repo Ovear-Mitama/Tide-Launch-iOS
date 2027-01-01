@@ -209,7 +209,14 @@ int launchJVM(NSString *username, id launchTarget, int width, int height, int mi
 
     int allocmem;
     if (getPrefBool(@"java.auto_ram")) {
-        CGFloat autoRatio = getEntitlementValue(@"com.apple.private.memorystatus") ? 0.4 : 0.25;
+        // 25% of physical memory leaves almost no headroom on large modpacks (the heap ends up barely
+        // above the live set, so G1 loops on full GCs). Grant a larger share when a memory entitlement is present.
+        CGFloat autoRatio = 0.25;
+        if (getEntitlementValue(@"com.apple.private.memorystatus")) {
+            autoRatio = 0.4;
+        } else if (getEntitlementValue(@"com.apple.developer.kernel.increased-memory-limit")) {
+            autoRatio = 0.35;
+        }
         allocmem = roundf((NSProcessInfo.processInfo.physicalMemory >> 20) * autoRatio);
     } else {
         allocmem = getPrefInt(@"java.allocated_memory");
@@ -286,6 +293,21 @@ int launchJVM(NSString *username, id launchTarget, int width, int height, int mi
     NSString *libjlipath11 = [NSString stringWithFormat:@"%@/lib/libjli.dylib", javaHome]; // java 11+
     BOOL isJava8 = [fm fileExistsAtPath:libjlipath8];
     setenv("INTERNAL_JLI_PATH", (isJava8 ? libjlipath8 : libjlipath11).UTF8String, 1);
+
+    // Garbage collector selection. The bundled Java 17+ runtimes ship ZGC and Shenandoah; the default keeps G1.
+    NSString *gcMode = getPrefObject(@"java.gc_mode");
+    if (!isJava8 && [gcMode isKindOfClass:NSString.class]) {
+        if ([gcMode isEqualToString:@"zgc"]) {
+            margv[++margc] = "-XX:+UseZGC";
+            // Bundled Java 21 needs ZGenerational to opt into the low-pause generational mode.
+            if ([javaHome rangeOfString:@"java-21"].location != NSNotFound) {
+                margv[++margc] = "-XX:+ZGenerational";
+            }
+        } else if ([gcMode isEqualToString:@"shenandoah"]) {
+            margv[++margc] = "-XX:+UseShenandoahGC";
+        }
+    }
+
     void* libjli = dlopen(getenv("INTERNAL_JLI_PATH"), RTLD_GLOBAL);
 
     if (!libjli) {

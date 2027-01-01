@@ -259,11 +259,16 @@
 "preference.detail.env_variables" = "Set custom environment variables when launching Minecraft. Be careful, this can make the game crash if modified incorrectly.";
 "preference.placeholder.env_variables" = "Specify variables...";
 "preference.title.auto_ram" = "Auto RAM";
-"preference.detail.auto_ram" = "Enables automatic RAM adjuster";
+"preference.detail.auto_ram" = "Enables automatic RAM adjuster (allocates more when a memory entitlement is present)";
 "preference.warn.auto_ram" = "Disabling this option on an unjailbroken device can create instability if altered. Proceed with caution.";
 "preference.title.allocated_memory" = "Memory allocation (MB)";
 "preference.detail.allocated_memory" = "Controls how much memory is given to Minecraft";
 "preference.warn.allocated_memory" = "Due to limitations in the operating system itself, this option may cause instability at this and higher values. Proceed with caution.";
+"preference.title.gc_mode" = "Garbage collector (GC)";
+"preference.detail.gc_mode" = "G1 by default. On small heaps that fill up easily, the concurrent collectors ZGC / Shenandoah avoid long stalls but need more headroom and may lower throughput.";
+"preference.title.gc_mode.default" = "G1 (default)";
+"preference.title.gc_mode.zgc" = "ZGC (low pause, experimental)";
+"preference.title.gc_mode.shenandoah" = "Shenandoah (concurrent, experimental)";
 "preference.title.custom_env" = "Environment variables";
 "preference.detail.custom_env" = "This option is under construction. Create and edit custom_env.txt in the meantime.";
 
