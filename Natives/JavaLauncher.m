@@ -286,6 +286,11 @@ int launchJVM(NSString *username, id launchTarget, int width, int height, int mi
     NSString *libjlipath11 = [NSString stringWithFormat:@"%@/lib/libjli.dylib", javaHome]; // java 11+
     BOOL isJava8 = [fm fileExistsAtPath:libjlipath8];
     setenv("INTERNAL_JLI_PATH", (isJava8 ? libjlipath8 : libjlipath11).UTF8String, 1);
+    if (!isJava8) {
+        // Test-branch diagnostics: record GC / safepoint pauses in latestlog to attribute multi-second frame stalls.
+        margv[++margc] = "-Xlog:gc:stdout:time,uptime,level,tags";
+        margv[++margc] = "-Xlog:safepoint:stdout:time,uptime,level,tags";
+    }
     void* libjli = dlopen(getenv("INTERNAL_JLI_PATH"), RTLD_GLOBAL);
 
     if (!libjli) {
