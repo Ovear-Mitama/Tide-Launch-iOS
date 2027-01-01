@@ -220,6 +220,8 @@ int pojavInit(BOOL useStackQueue) {
 }
 
 int pojavInitOpenGL() {
+    // iOS 17 halts in IOGPUResourceCreate under the per-upload staging buffers; upload straight from CPU
+    setenv("ANGLE_FEATURE_OVERRIDES_DISABLED", "alwaysPreferStagedTextureUploads", 1);
     NSString *renderer = NSProcessInfo.processInfo.environment[@"RENDERER"];
     BOOL isAuto = [renderer isEqualToString:@"auto"];
     if (isAuto) {
