@@ -3,7 +3,7 @@ name: Build IPA
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'test/**']
 
 permissions:
   contents: write
@@ -60,8 +60,17 @@ jobs:
           SLIMMED: "1"
         run: |
           export PATH="$(brew --prefix)/bin:$PATH"
-          gmake -j$(sysctl -n hw.ncpu) dsym package PLATFORM=2 RELEASE=1
-          gmake -j$(sysctl -n hw.ncpu) dsym package PLATFORM=2 RELEASE=1 TROLLSTORE_JIT_ENT=1
+          # javac runs one process per source file into a shared output dir and can race
+          # (empty/mangled class files), so retry the build after cleaning Java output.
+          for attempt in 1 2 3; do
+            if gmake -j$(sysctl -n hw.ncpu) dsym package PLATFORM=2 RELEASE=1 \
+               && gmake -j$(sysctl -n hw.ncpu) dsym package PLATFORM=2 RELEASE=1 TROLLSTORE_JIT_ENT=1; then
+              exit 0
+            fi
+            echo "Build attempt $attempt failed; cleaning Java output and retrying"
+            rm -rf JavaApp/build
+          done
+          exit 1
 
       - name: Upload IPA (sideload)
         uses: actions/upload-artifact@v4
