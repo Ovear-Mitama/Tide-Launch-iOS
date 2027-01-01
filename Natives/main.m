@@ -19,6 +19,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <dirent.h>
 #include "utils.h"
 #include "codesign.h"
@@ -161,6 +163,8 @@ void init_redirectStdio() {
     dup2(pfd[1], fileno(stderr));
 
     /* create the logging thread */
+    // Append with raw O_APPEND writes so lines from other writers (e.g. the watchdog) are never clobbered.
+    int logFd = open(currName.fileSystemRepresentation, O_WRONLY | O_APPEND);
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         static BOOL filteredSessionID;
         ssize_t rsize;
@@ -183,10 +187,13 @@ void init_redirectStdio() {
             if (canAppendToLog) {
                 [PLLogOutputView appendToLog:@(buf)];
             }
-            [file writeData:[NSData dataWithBytes:buf length:rsize]];
-            [file synchronizeFile];
+            if (logFd >= 0) {
+                write(logFd, buf, rsize);
+            }
         }
-        [file closeFile];
+        if (logFd >= 0) {
+            close(logFd);
+        }
     });
 
     // We can start catching exception right now

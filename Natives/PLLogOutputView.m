@@ -13,6 +13,8 @@ static BOOL fatalErrorOccurred;
 static BOOL launchLogActive;
 static NSMutableArray* logLines;
 static PLLogOutputView* current;
+static BOOL logFlushScheduled;
+static const NSUInteger PLLogMaxStoredLines = 6000;
 
 - (instancetype)initWithFrame:(CGRect)frame {
     UIViewController *vc = [UIViewController new];
@@ -162,6 +164,13 @@ static PLLogOutputView* current;
         self.frame = frame;
     } completion: ^(BOOL finished) {
         self.navController.view.hidden = self.frame.origin.y != 0;
+        if (!self.navController.view.hidden) {
+            [self.logTableView reloadData];
+            if (logLines.count > 0) {
+                [self.logTableView scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:logLines.count - 1 inSection:0]
+                    atScrollPosition:UITableViewScrollPositionBottom animated:NO];
+            }
+        }
     }];
 }
 
@@ -170,19 +179,29 @@ static PLLogOutputView* current;
         return;
     }
 
-    NSIndexPath *indexPath = [NSIndexPath indexPathForRow:logLines.count inSection:0];
     [logLines addObject:line];
-    UIView.animationsEnabled = NO;
-    [current.logTableView beginUpdates];
-    [current.logTableView
-        insertRowsAtIndexPaths:@[indexPath]
-        withRowAnimation:UITableViewRowAnimationNone];
-    [current.logTableView endUpdates];
-    UIView.animationsEnabled = YES;
+    if (logLines.count > PLLogMaxStoredLines) {
+        [logLines removeObjectsInRange:NSMakeRange(0, logLines.count - PLLogMaxStoredLines)];
+    }
 
-    [current.logTableView 
-        scrollToRowAtIndexPath:indexPath
-        atScrollPosition:UITableViewScrollPositionBottom animated:NO];
+    // The game can log hundreds of lines per frame (shader errors etc.).
+    // Only touch the table when the overlay is on screen and coalesce bursts.
+    if (!current || current.navController.view.hidden || logFlushScheduled) {
+        return;
+    }
+    logFlushScheduled = YES;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.12 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        logFlushScheduled = NO;
+        if (!current || current.navController.view.hidden) {
+            return;
+        }
+        [current.logTableView reloadData];
+        NSInteger count = (NSInteger)logLines.count;
+        if (count > 0) {
+            [current.logTableView scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:count - 1 inSection:0]
+                atScrollPosition:UITableViewScrollPositionBottom animated:NO];
+        }
+    });
 }
 
 + (void)appendToLog:(NSString *)string {

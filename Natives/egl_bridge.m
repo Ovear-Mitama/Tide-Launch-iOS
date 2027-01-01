@@ -19,6 +19,177 @@
 #include "ctxbridges/osmesa_internal.h"
 #include "utils.h"
 
+#include <stdatomic.h>
+#include <stdint.h>
+#include <time.h>
+#include <pthread.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <mach/mach.h>
+#include <mach/thread_act.h>
+#include <ptrauth.h>
+
+static uint64_t PLWatchdogNowMs(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000ull + (uint64_t)ts.tv_nsec / 1000000ull;
+}
+
+static _Atomic uint64_t gPLSwapCount = 0;
+static _Atomic int gPLMainPending = 0;
+static _Atomic int gPLMainLatencyMs = -1;
+static _Atomic int gPLRenderThreadValid = 0;
+static pthread_t gPLRenderThread;
+
+// Append straight to latestlog.txt through a raw fd so a stuck stdout pipe cannot silence us.
+static void pl_watchdog_write(const char *line) {
+    size_t len = strlen(line);
+    const char *home = getenv("AME_HOME");
+    if (home != NULL && home[0] != '\0') {
+        char path[1024];
+        snprintf(path, sizeof(path), "%s/latestlog.txt", home);
+        int fd = open(path, O_WRONLY | O_APPEND);
+        if (fd >= 0) {
+            write(fd, line, len);
+            close(fd);
+            return;
+        }
+    }
+    write(STDERR_FILENO, line, len);
+}
+
+static void pl_sample_render_thread(int sample);
+
+static void *pl_watchdog_thread(void *arg) {
+    (void)arg;
+    char line[256];
+    uint64_t startMs = PLWatchdogNowMs();
+    uint64_t lastChangeMs = startMs;
+    uint64_t prevSwaps = UINT64_MAX;
+    int tick = 0;
+    uint64_t lastSampleMs = 0;
+    int samples = 0;
+    snprintf(line, sizeof(line), "[TideWatchdog] armed\n");
+    pl_watchdog_write(line);
+    for (;;) {
+        usleep(2000 * 1000);
+        tick++;
+        uint64_t now = PLWatchdogNowMs();
+        uint64_t swaps = atomic_load(&gPLSwapCount);
+        if (swaps != prevSwaps) {
+            prevSwaps = swaps;
+            lastChangeMs = now;
+        }
+        atomic_fetch_add(&gPLMainPending, 1);
+        uint64_t t0 = now;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            atomic_store(&gPLMainLatencyMs, (int)(PLWatchdogNowMs() - t0));
+            atomic_fetch_sub(&gPLMainPending, 1);
+        });
+        uint64_t noSwapSec = (now - lastChangeMs) / 1000;
+        uint64_t upSec = (now - startMs) / 1000;
+        // No swap for a while: sample the render thread stack (frame pointers) to see where it is stuck.
+        if (noSwapSec >= 4 && atomic_load(&gPLRenderThreadValid) && samples < 8 &&
+            (lastSampleMs == 0 || now - lastSampleMs >= 8000)) {
+            lastSampleMs = now;
+            samples++;
+            pl_sample_render_thread(samples);
+        }
+        if (tick <= 4 || noSwapSec >= 4 || (upSec <= 60 && tick % 8 == 0) || tick % 40 == 0) {
+            snprintf(line, sizeof(line), "[TideWatchdog] t=%llus swaps=%llu noSwapFor=%llus mainPending=%d mainLatency=%dms\n",
+                (unsigned long long)upSec, (unsigned long long)swaps,
+                (unsigned long long)noSwapSec, atomic_load(&gPLMainPending), atomic_load(&gPLMainLatencyMs));
+            pl_watchdog_write(line);
+        }
+    }
+    return NULL;
+}
+
+static uintptr_t pl_strip_pac(uintptr_t p) {
+#if __has_feature(ptrauth_calls)
+    return p == 0 ? 0 : (uintptr_t)ptrauth_strip((void *)p, ptrauth_key_return_address);
+#else
+    return p & 0x00007fffffffffffULL;
+#endif
+}
+
+static void pl_watchdog_symbol(const char *tag, uintptr_t addr) {
+    char buf[400];
+    char sym[240];
+    Dl_info di;
+    if (dladdr((void *)addr, &di) != 0 && di.dli_fname != NULL) {
+        const char *base = strrchr(di.dli_fname, '/');
+        base = base ? base + 1 : di.dli_fname;
+        unsigned long off = (unsigned long)(addr - (uintptr_t)di.dli_fbase);
+        if (di.dli_sname != NULL) {
+            snprintf(sym, sizeof(sym), "%s+0x%lx (%s)", di.dli_sname, off, base);
+        } else {
+            snprintf(sym, sizeof(sym), "%s+0x%lx", base, off);
+        }
+    } else {
+        snprintf(sym, sizeof(sym), "0x%lx", (unsigned long)addr);
+    }
+    snprintf(buf, sizeof(buf), "[TideWatchdog] %s 0x%lx %s\n", tag, (unsigned long)addr, sym);
+    pl_watchdog_write(buf);
+}
+
+// Read the render thread's registers from the watchdog thread; no signal is sent, so a thread that
+// blocks signals or sleeps inside the kernel (mach_msg / semaphore_wait) can still be inspected.
+static void pl_sample_render_thread(int sample) {
+    char buf[400];
+    mach_port_t port = pthread_mach_thread_np(gPLRenderThread);
+    if (port == MACH_PORT_NULL) {
+        snprintf(buf, sizeof(buf), "[TideWatchdog] RENDER SAMPLE %d: no mach port\n", sample);
+        pl_watchdog_write(buf);
+        return;
+    }
+    arm_thread_state64_t state;
+    mach_msg_type_number_t count = ARM_THREAD_STATE64_COUNT;
+    kern_return_t kr = thread_get_state(port, ARM_THREAD_STATE64, (thread_state_t)&state, &count);
+    if (kr != KERN_SUCCESS) {
+        snprintf(buf, sizeof(buf), "[TideWatchdog] RENDER SAMPLE %d failed kr=%d\n", sample, kr);
+        pl_watchdog_write(buf);
+        return;
+    }
+    uintptr_t pc = pl_strip_pac((uintptr_t)state.__pc);
+    uintptr_t lr = pl_strip_pac((uintptr_t)state.__lr);
+    uintptr_t fp = (uintptr_t)state.__fp;
+    uintptr_t sp = (uintptr_t)state.__sp;
+    snprintf(buf, sizeof(buf), "[TideWatchdog] RENDER SAMPLE %d pc=0x%lx lr=0x%lx sp=0x%lx fp=0x%lx\n",
+        sample, (unsigned long)pc, (unsigned long)lr, (unsigned long)sp, (unsigned long)fp);
+    pl_watchdog_write(buf);
+    pl_watchdog_symbol("  pc", pc);
+    if (lr != 0) pl_watchdog_symbol("  lr", lr);
+    for (int i = 0; i < 48 && fp != 0; i++) {
+        if ((fp & 7) != 0) break;
+        uintptr_t *frame = (uintptr_t *)fp;
+        uintptr_t next = frame[0];
+        uintptr_t ret = pl_strip_pac(frame[1]);
+        char tag[24];
+        snprintf(tag, sizeof(tag), "  #%02d", i);
+        pl_watchdog_symbol(tag, ret);
+        if (next <= fp || next - fp > (1u << 20)) break;
+        fp = next;
+    }
+    pl_watchdog_write("[TideWatchdog] RENDER SAMPLE END\n");
+}
+
+static void pl_watchdog_start_once(void) {
+    pthread_t th;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    pthread_create(&th, &attr, pl_watchdog_thread, NULL);
+    pthread_attr_destroy(&attr);
+}
+
+static void pl_startWatchdog(void) {
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, pl_watchdog_start_once);
+}
+
 int clientAPI;
 
 void JNI_LWJGL_changeRenderer(const char* value_c) {
@@ -97,6 +268,9 @@ void pojavSetWindowHint(int hint, int value) {
 }
 
 void pojavSwapBuffers() {
+    gPLRenderThread = pthread_self();
+    atomic_store(&gPLRenderThreadValid, 1);
+    atomic_fetch_add(&gPLSwapCount, 1);
     br_swap_buffers();
     // Hide the launch log overlay once the game has rendered a few frames
     static int frameCount = 0;
@@ -117,11 +291,11 @@ void* pojavCreateContext(basic_render_window_t* contextSrc) {
         // Game has selected Vulkan API to render
         return (__bridge void *)SurfaceViewController.surface.layer;
     }
-
     static BOOL inited = NO;
     if (!inited) {
         inited = YES;
         pojavInitOpenGL();
+        pl_startWatchdog();
     }
 
     return br_init_context(contextSrc);
