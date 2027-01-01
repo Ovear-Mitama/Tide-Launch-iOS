@@ -190,6 +190,100 @@ static void pl_startWatchdog(void) {
     pthread_once(&once, pl_watchdog_start_once);
 }
 
+// ---- Temporary diagnostics (test branch only): confirm that ANGLE reads our feature override,
+// and record which storage mode ANGLE picks for the large atlas textures it uploads.
+#include <objc/runtime.h>
+#include <objc/message.h>
+#include "external/fishhook/fishhook.h"
+
+static char *(*pl_real_getenv)(const char *);
+static __thread int pl_in_env_log = 0;
+
+static char *pl_logged_getenv(const char *name) {
+    char *value = pl_real_getenv != NULL ? pl_real_getenv(name) : NULL;
+    if (!pl_in_env_log && name != NULL && strncmp(name, "ANGLE", 5) == 0) {
+        pl_in_env_log = 1;
+        char buf[512];
+        snprintf(buf, sizeof(buf), "[TideDiag] getenv(%s) = %s\n", name, value != NULL ? value : "(null)");
+        pl_watchdog_write(buf);
+        pl_in_env_log = 0;
+    }
+    return value;
+}
+
+static void *pl_msg_send_fn(void) {
+    static void *fn = NULL;
+    if (fn == NULL) fn = dlsym(RTLD_DEFAULT, "objc_msgSend");
+    return fn;
+}
+
+static void *pl_orig_new_texture = NULL;
+static _Atomic int pl_texture_log_count = 0;
+
+static void *pl_new_texture_spy(void *self, SEL _cmd, void *descriptor) {
+    int n = atomic_fetch_add(&pl_texture_log_count, 1);
+    NSUInteger (*sendUInt)(void *, SEL) = (NSUInteger (*)(void *, SEL))pl_msg_send_fn();
+    if (descriptor != NULL && sendUInt != NULL && n < 120) {
+        NSUInteger w = sendUInt(descriptor, sel_registerName("width"));
+        NSUInteger h = sendUInt(descriptor, sel_registerName("height"));
+        if ((w >= 1024 && h >= 128) || n < 3) {
+            NSUInteger sm = sendUInt(descriptor, sel_registerName("storageMode"));
+            NSUInteger pf = sendUInt(descriptor, sel_registerName("pixelFormat"));
+            NSUInteger mips = sendUInt(descriptor, sel_registerName("mipmapLevelCount"));
+            char buf[256];
+            snprintf(buf, sizeof(buf), "[TideDiag] newTexture %lux%lu mips=%lu storageMode=%lu pixelFormat=%lu\n",
+                (unsigned long)w, (unsigned long)h, (unsigned long)mips, (unsigned long)sm, (unsigned long)pf);
+            pl_watchdog_write(buf);
+        }
+    }
+    return ((void *(*)(void *, SEL, void *))pl_orig_new_texture)(self, _cmd, descriptor);
+}
+
+struct pl_interpose_tuple { const void *replacement; const void *replacee; };
+
+static void pl_install_diag(void) {
+    static int installed = 0;
+    if (installed) return;
+    installed = 1;
+    pl_real_getenv = (char *(*)(const char *))dlsym(RTLD_DEFAULT, "getenv");
+    if (pl_real_getenv != NULL) {
+        static struct rebinding rb;
+        rb.name = "getenv";
+        rb.replacement = (void *)pl_logged_getenv;
+        rb.replaced = (void **)&pl_real_getenv;
+        rebind_symbols(&rb, 1);
+    }
+    // libGLESv2 is built with chained fixups, which the bundled fishhook cannot rebind; the dyld
+    // SPI still applies to images loaded after this point (the renderer dylibs are dlopen'ed later).
+    static int interposed = 0;
+    void (*dynInterpose)(const void *, const struct pl_interpose_tuple *, size_t) =
+        (void (*)(const void *, const struct pl_interpose_tuple *, size_t))dlsym(RTLD_DEFAULT, "dyld_dynamic_interpose");
+    Dl_info selfInfo;
+    if (dynInterpose != NULL && pl_real_getenv != NULL && dladdr((void *)pl_install_diag, &selfInfo) != 0 && selfInfo.dli_fbase != NULL) {
+        struct pl_interpose_tuple tuple;
+        tuple.replacement = (const void *)pl_logged_getenv;
+        tuple.replacee = (const void *)pl_real_getenv;
+        dynInterpose((const void *)selfInfo.dli_fbase, &tuple, 1);
+        interposed = 1;
+    }
+
+    void *(*createDevice)(void) = (void *(*)(void))dlsym(RTLD_DEFAULT, "MTLCreateSystemDefaultDevice");
+    if (createDevice != NULL) {
+        void *device = createDevice();
+        if (device != NULL) {
+            Class cls = object_getClass((__bridge id)device);
+            Method m = class_getInstanceMethod(cls, sel_registerName("newTextureWithDescriptor:"));
+            if (m != NULL) {
+                pl_orig_new_texture = (void *)method_setImplementation(m, (IMP)pl_new_texture_spy);
+            }
+        }
+    }
+    char buf[160];
+    snprintf(buf, sizeof(buf), "[TideDiag] diagnostics installed: getenv=%d interpose=%d textureSpy=%d\n",
+        pl_real_getenv != NULL ? 1 : 0, interposed, pl_orig_new_texture != NULL ? 1 : 0);
+    pl_watchdog_write(buf);
+}
+
 int clientAPI;
 
 void JNI_LWJGL_changeRenderer(const char* value_c) {
@@ -220,8 +314,16 @@ int pojavInit(BOOL useStackQueue) {
 }
 
 int pojavInitOpenGL() {
+    pl_install_diag();
     // iOS 17 halts in IOGPUResourceCreate under the per-upload staging buffers; upload straight from CPU
     setenv("ANGLE_FEATURE_OVERRIDES_DISABLED", "alwaysPreferStagedTextureUploads", 1);
+    {
+        const char *ov = getenv("ANGLE_FEATURE_OVERRIDES_DISABLED");
+        char rb[256];
+        snprintf(rb, sizeof(rb), "[TideDiag] override readback: ANGLE_FEATURE_OVERRIDES_DISABLED=%s\n", ov != NULL ? ov : "(null)");
+        pl_watchdog_write(rb);
+    }
+
     NSString *renderer = NSProcessInfo.processInfo.environment[@"RENDERER"];
     BOOL isAuto = [renderer isEqualToString:@"auto"];
     if (isAuto) {
