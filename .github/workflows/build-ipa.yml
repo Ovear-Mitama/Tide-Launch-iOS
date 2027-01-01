@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: iOS IPA (GitHub-hosted macOS)
@@ -84,3 +87,23 @@ jobs:
           name: AngelAuraAmethyst-dSYM
           path: artifacts/AngelAuraAmethyst.dSYM
           if-no-files-found: warn
+
+      - name: Publish latest build release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest Build
+          body: |
+            Automatically published build of the latest commit on `main`.
+
+            - Commit: `${{ github.sha }}`
+            - Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          files: |
+            artifacts/org.angelauramc.amethyst-1.0-ios.ipa
+            artifacts/org.angelauramc.amethyst.slimmed-1.0-ios.ipa
+            artifacts/org.angelauramc.amethyst-1.0-ios-trollstore.tipa
+            artifacts/org.angelauramc.amethyst.slimmed-1.0-ios-trollstore.tipa
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          make_latest: true
